@@ -41,11 +41,17 @@
         <label for="exchange-case">اختر حالة الصرف</label>
         <div class="div-container">
             <select id="exchange-case" required>
-                <option value="" selected></option>
-                <option value="تسويات">تسويات</option>
-                <option value="المصرفية">المصرفية</option>
-                <option value="الحسابات">الحسابات</option>
-                <option value="المراجعة">المراجعة</option>
+                @{ var permittedArea = (ViewBag.PermittedArea as string ?? "all").ToLower(); }
+                @if (permittedArea == "alex")
+                {
+                    <option value="المراجعة" selected>المراجعة</option>
+                }
+                else
+                {
+                    <option value="تسويات" selected>تسويات</option>
+                    <option value="المصرفية">المصرفية</option>
+                    <option value="الحسابات">الحسابات</option>
+                }
             </select>
             @* <button class="btn" onclick="EmptyField('exchange-case')">حالة صرف جديدة</button> *@
         </div>        

@@ -112,6 +112,27 @@ namespace FollowInvoices.Controllers
 
             return "all";
         }
+
+        private static object DbValue(string value)
+        {
+            return string.IsNullOrWhiteSpace(value) ? (object)DBNull.Value : value;
+        }
+
+        private int GetNextExchangeNumber(SqlConnection connection, string area)
+        {
+            string query = "SELECT MAX(ExchangeNumber) FROM InvoiceDetails WHERE Area = @Area";
+            using (SqlCommand command = new SqlCommand(query, connection))
+            {
+                command.Parameters.AddWithValue("@Area", area);
+                object result = command.ExecuteScalar();
+                if (result != DBNull.Value && result != null)
+                {
+                    return Convert.ToInt32(result) + 1;
+                }
+            }
+            return area == "الرئيسي" ? 100 : 1100;
+        }
+
         public IActionResult AddVendor()
         {            
             var vendors = new List<Vendor>();
@@ -666,6 +687,12 @@ namespace FollowInvoices.Controllers
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
                     connection.Open();
+                    string exchangeNumberArea = (CheckPermittedArea() == "alex") ? "المعدية" : "الرئيسي";
+                    if (string.IsNullOrWhiteSpace(exchangeNumber))
+                    {
+                        exchangeNumber = GetNextExchangeNumber(connection, exchangeNumberArea).ToString();
+                    }
+                    ViewBag.NextExchangeNumber = exchangeNumber;
                     var lst_InvoiceNumber = invoiceNumbers.Split(',');
                     #region InvoiceDetails                
                     foreach (var _invoiceNumber in lst_InvoiceNumber)
@@ -683,15 +710,15 @@ namespace FollowInvoices.Controllers
                             {
                                 DataTable dt = new DataTable();
                                 adapter.Fill(dt);
-                                DataRow firstRow = dt.Rows[0];
-                                string firstExchangeNo = firstRow["ExchangeNumber"]?.ToString();
                                 // Check if the DataTable has data
                                 if (!(dt.Rows.Count > 0))
                                 {
                                     ViewBag.ErrorMessage = "يجب اضافة الفاتورة أولا";
                                     return View("Failed");
                                 }
-                                else if (!string.IsNullOrEmpty(firstExchangeNo) && !CheckPermission().Contains("Change"))
+                                DataRow firstRow = dt.Rows[0];
+                                string firstExchangeNo = firstRow["ExchangeNumber"]?.ToString();
+                                if (!string.IsNullOrEmpty(firstExchangeNo) && !CheckPermission().Contains("Change"))
                                 {
                                     ViewBag.ErrorMessage = "ليس لديك صلاحية لتعديل طلب صرف";
                                     return View("Failed");
@@ -715,31 +742,6 @@ namespace FollowInvoices.Controllers
                                 }
                             }
                         }
-                        string _area = (CheckPermittedArea() == "alex") ? "المعدية" : "الرئيسي";
-                        string getIso = @"SELECT MAX(ExchangeNumber) FROM InvoiceDetails where Area = @Area";
-                        int NextExchangeNumber = _area == "الرئيسي" ? 100 : 1100;
-                        // Execute your SQL query using the connection
-                        using (SqlCommand command = new SqlCommand(getIso, connection))
-                        {
-                            command.Parameters.AddWithValue("@Area", _area);
-                            object result = command.ExecuteScalar();
-
-                            // Check if a valid number was returned
-                            if (result != DBNull.Value && result != null)
-                            {
-                                int maxIsoNumber = Convert.ToInt32(result);
-                                int nextIsoNumber = maxIsoNumber + 1;
-
-                                // Pass the next IsoNumber to the view using ViewBag
-                                ViewBag.NextExchangeNumber = nextIsoNumber;
-                                exchangeNumber = nextIsoNumber.ToString();
-                            }
-                            else
-                            {
-                                ViewBag.NextExchangeNumber = NextExchangeNumber;
-                            }
-
-                        }
                         // Create the update query with parameters to prevent SQL injection
                         string insertQuery = @"UPDATE InvoiceDetails SET EmployeeName = @EmployeeName , ExchangeNumber = @ExchangeNumber , 
                                      ExchangeCase = @ExchangeCase, InvoiceExchangeValue = @InvoiceExchangeValue, ExchangeCurrency = @ExchangeCurrency
@@ -752,13 +754,13 @@ namespace FollowInvoices.Controllers
                             // Add parameters to the command
                             command.Parameters.AddWithValue("@VendorName", vendorName);
                             command.Parameters.AddWithValue("@InvoiceNumber", _invoiceNumber.Trim());
-                            command.Parameters.AddWithValue("@EmployeeName", employeeName);
-                            command.Parameters.AddWithValue("@ExchangeNumber", exchangeNumber);
-                            command.Parameters.AddWithValue("@ExchangeCase", exchangeCase);
-                            command.Parameters.AddWithValue("@InvoiceExchangeValue", invoiceValue);
-                            command.Parameters.AddWithValue("@ExchangeCurrency", currency);
-                            command.Parameters.AddWithValue("@BackToRequester", backToRequester);
-                            command.Parameters.AddWithValue("@ToRequesterDate", toRequesterDate ?? (object)DBNull.Value);
+                            command.Parameters.AddWithValue("@EmployeeName", DbValue(employeeName));
+                            command.Parameters.AddWithValue("@ExchangeNumber", DbValue(exchangeNumber));
+                            command.Parameters.AddWithValue("@ExchangeCase", DbValue(exchangeCase));
+                            command.Parameters.AddWithValue("@InvoiceExchangeValue", DbValue(invoiceValue));
+                            command.Parameters.AddWithValue("@ExchangeCurrency", DbValue(currency));
+                            command.Parameters.AddWithValue("@BackToRequester", DbValue(backToRequester));
+                            command.Parameters.AddWithValue("@ToRequesterDate", DbValue(toRequesterDate));
 
                             command.ExecuteNonQuery();
                         }
@@ -767,8 +769,9 @@ namespace FollowInvoices.Controllers
                     return View("ExchangeDoneNotificationView");
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                Console.WriteLine("ExecuteExchange error: " + ex);
                 ViewBag.ErrorMessage = "حدث خطأ فى ادخال البيانات";
                 return View("Failed");
             }
@@ -781,7 +784,9 @@ namespace FollowInvoices.Controllers
                 ViewBag.ErrorMessage = "ليس لديك صلاحية لانهاء طلب صرف";
                 return View("Failed");
             }
-            ViewBag.Employees = EmployeeDirectory.EmployeesForArea(CheckPermittedArea());
+            var permittedArea = CheckPermittedArea();
+            ViewBag.Employees = EmployeeDirectory.EmployeesForArea(permittedArea);
+            ViewBag.PermittedArea = permittedArea;
             return View();
         }
         [HttpGet]
@@ -792,6 +797,17 @@ namespace FollowInvoices.Controllers
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
                     connection.Open();
+                    var permittedArea = CheckPermittedArea();
+                    if (permittedArea == "alex" && exchangeCase != "المراجعة")
+                    {
+                        ViewBag.ErrorMessage = "حالة الصرف المراجعة فقط متاحة لمستخدمي الاسكندرية";
+                        return View("Failed");
+                    }
+                    if (permittedArea != "alex" && exchangeCase == "المراجعة")
+                    {
+                        ViewBag.ErrorMessage = "حالة الصرف المراجعة متاحة فقط لمستخدمي الاسكندرية";
+                        return View("Failed");
+                    }
                     var lst_InvoiceNumber = invoiceNumbers.Split(',');
                     #region InvoiceDetails                
                     foreach (var _invoiceNumber in lst_InvoiceNumber)
@@ -810,15 +826,15 @@ namespace FollowInvoices.Controllers
                             {
                                 DataTable dt = new DataTable();
                                 adapter.Fill(dt);
-                                DataRow firstRow = dt.Rows[0];
-                                string firstExchangeNo = firstRow["FinalizeExchangeCase"]?.ToString();
                                 // Check if the DataTable has data
                                 if (!(dt.Rows.Count > 0))
                                 {
                                     ViewBag.ErrorMessage = "يجب اضافة الفاتورة أولا";
                                     return View("Failed");
                                 }
-                                else if (!string.IsNullOrEmpty(firstExchangeNo) && !CheckPermission().Contains("Change"))
+                                DataRow firstRow = dt.Rows[0];
+                                string firstExchangeNo = firstRow["FinalizeExchangeCase"]?.ToString();
+                                if (!string.IsNullOrEmpty(firstExchangeNo) && !CheckPermission().Contains("Change"))
                                 {
                                     ViewBag.ErrorMessage = "ليس لديك صلاحية لتعديل طلب صرف";
                                     return View("Failed");
@@ -840,9 +856,9 @@ namespace FollowInvoices.Controllers
                             // Add parameters to the command
                             command.Parameters.AddWithValue("@VendorName", vendorName);
                             command.Parameters.AddWithValue("@InvoiceNumber", _invoiceNumber.Trim());
-                            command.Parameters.AddWithValue("@ExchangeCase", exchangeCase);
-                            command.Parameters.AddWithValue("@FinalizeExchangeDate", finalizeExchangeDate);
-                            command.Parameters.AddWithValue("@InvoiceExchangeValue", invoiceExchangeValue);
+                            command.Parameters.AddWithValue("@ExchangeCase", DbValue(exchangeCase));
+                            command.Parameters.AddWithValue("@FinalizeExchangeDate", DbValue(finalizeExchangeDate));
+                            command.Parameters.AddWithValue("@InvoiceExchangeValue", DbValue(invoiceExchangeValue));
 
                             command.ExecuteNonQuery();
                         }
@@ -1921,6 +1937,11 @@ namespace FollowInvoices.Controllers
             ViewBag.ViewName = "استعلام بتاريخ الفاتورة";
             return View();
         }
+        public IActionResult FilterByInvoiceAgeReportView()
+        {
+            ViewBag.ViewName = "استعلام بالفواتير حسب عمر الفاتورة";
+            return View();
+        }
         [HttpGet]
         public IActionResult FilterByInvoiceDateReport(string id)
         {
@@ -1982,6 +2003,83 @@ namespace FollowInvoices.Controllers
                 return View("Failed");
             }            
         }
+        [HttpGet]
+        public IActionResult FilterByInvoiceAgeReport(int days)
+        {
+            ViewBag.ViewName = "استعلام بالفواتير حسب عمر الفاتورة";
+            try
+            {
+                if (days != 21 && days != 30 && days != 45)
+                {
+                    ViewBag.ErrorMessage = "يرجى اختيار مدة صحيحة";
+                    return View("Failed");
+                }
+
+                ViewBag.Code = days.ToString();
+
+                string sqlQuery = @"SELECT 
+  UserName As 'اسم المستخدم', 
+  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود', ExchangeNumber As 'رقم طلب الصرف',
+ FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',
+ FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',
+    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',
+    Requester AS 'الجهه الطالبة',
+                ExchangeCurrency AS 'عملة طلب الصرف',
+                InvoiceExchangeValue AS 'مبلغ طلب الصرف', 
+    Currency2 AS 'العملة  ٢', 
+    InvoiceValue2 AS 'قيمة الفاتورة  ٢', 
+    Currency1 AS 'العملة  ١', 
+    InvoiceValue1 AS 'قيمة الفاتورة  ١', 
+    VendorName AS 'اسم المورد', 
+    InvoiceNumber AS 'رقم الفاتورة', 
+    IsoDate AS 'تاريخ الايزو', 
+    IsoNumber AS 'رقم الايزو'
+FROM 
+    InvoiceDetails 
+WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days
+ORDER BY InvoiceDate ASC";
+
+                using (SqlConnection connection = new SqlConnection(_connectionString))
+                {
+                    connection.Open();
+                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    {
+                        command.Parameters.AddWithValue("@Days", days);
+                        using (SqlDataAdapter adapter = new SqlDataAdapter(command))
+                        {
+                            DataTable dt = new DataTable();
+                            adapter.Fill(dt);
+
+                            DataTable distinctDt = new DataTable();
+                            foreach (DataColumn column in dt.Columns)
+                            {
+                                distinctDt.Columns.Add(column.ColumnName, column.DataType);
+                            }
+
+                            HashSet<string> seenRows = new HashSet<string>();
+                            foreach (DataRow row in dt.Rows)
+                            {
+                                string rowIdentifier = string.Join("|", row.ItemArray);
+                                if (seenRows.Add(rowIdentifier))
+                                {
+                                    distinctDt.ImportRow(row);
+                                }
+                            }
+
+                            ViewBag.SqlQuery = sqlQuery.Replace("@Days", days.ToString());
+                            ViewBag.DataTable = distinctDt;
+                            return View("ViewResult");
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                ViewBag.ErrorMessage = ex.Message;
+                return View("Failed");
+            }
+        }
+
         public IActionResult FilterByInvoiceReceiptDateReportView()
         {
             ViewBag.ViewName = "استعلام بتاريخ استلام الفاتورة";
@@ -2709,16 +2807,19 @@ namespace FollowInvoices.Controllers
                                 invoiceData.invoiceEntree = reader["InvoiceEntree"]?.ToString();
                                 invoiceData.exchangeCase = reader["ExchangeCase"]?.ToString();
                                 invoiceData.exchangeNumber = reader["ExchangeNumber"]?.ToString();
-
-
-
-                                //return Json(new { success = true, details = invoiceData });
                             }
                             else
                             {
                                 return Json(new { success = false, message = "Invoice not found." });
                             }
                         }
+                    }
+                    if (string.IsNullOrWhiteSpace(invoiceData.exchangeNumber))
+                    {
+                        string numberArea = invoiceData.area == "المعدية"
+                            ? "المعدية"
+                            : (CheckPermittedArea() == "alex" ? "المعدية" : "الرئيسي");
+                        invoiceData.exchangeNumber = GetNextExchangeNumber(connection, numberArea).ToString();
                     }
                     var invoiceNumbers = invoiceNumber.Split(',');
                     invoiceData.invoiceExchangeValue = 0;

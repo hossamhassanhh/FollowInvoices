@@ -1,0 +1,48 @@
+<div style="position: center;">
+    <input class="auto-fit-input" value="@ViewBag.ViewName" disabled />
+</div>
+<div class="form-container">
+    <div class="input-wrapper">
+        <label for="days">عمر الفاتورة</label>
+        <select id="days" required>
+            <option value="21" selected>أكثر من 21 يوم</option>
+            <option value="30">أكثر من 30 يوم</option>
+            <option value="45">أكثر من 45 يوم</option>
+        </select>
+    </div>
+    <div class="button-container">        
+        <button class="custom-btn" onclick="FilterByInvoiceAgeReport()">تنفيذ</button>
+        <button class="custom-btn" onclick="GoToQueryMainPage()">الرجوع إلي قائمة التقارير</button>
+        <button class="custom-btn" onclick="GoToHomePage()">الرجوع إلي القائمة الرئيسية</button>
+    </div>
+</div>
+
+<script src="/js/jquery-3.7.1.min.js"></script>
+
+<script type="text/javascript">
+    function getElementValue(elementId) {
+        const element = document.getElementById(elementId);
+        if (!element) return null;
+        if (element.tagName === 'SELECT') {
+            return element.options[element.selectedIndex]?.value || '';
+        }
+        else if (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA') {
+            return element.value;
+        }
+        return null;
+    }
+    function GoToQueryMainPage() {
+        var url = '@Url.Action("Query", "Home")';
+        window.location.href = url;
+    }
+    function FilterByInvoiceAgeReport() {
+        var days = getElementValue("days");
+        var url = '@Url.Action("FilterByInvoiceAgeReport", "Home")' +
+            '?days=' + encodeURIComponent(days);
+        window.location.href = url;
+    }
+    function GoToHomePage() {
+        var url = '@Url.Action("Index", "Home")';
+        window.location.href = url;
+    }
+</script>
