@@ -72,7 +72,7 @@ namespace FollowInvoices.Controllers
                         string permission = reader["Permission"]?.ToString();
                         if ( permission.Trim() == "Admin")
                         {
-                            return "Create & Change";
+                            return "Admin & Create & Change";
                         }
                         else if (permission.Trim() == "User")
                         {
@@ -111,6 +111,41 @@ namespace FollowInvoices.Controllers
             }
 
             return "all";
+        }
+
+        public bool IsAdmin()
+        {
+            return CheckPermission().Contains("Admin");
+        }
+
+        public bool CanEditArea(string locationArea)
+        {
+            if (!IsAdmin())
+            {
+                return false;
+            }
+
+            string permittedArea = CheckPermittedArea();
+            string normalizedLocation = NormalizeArea(locationArea);
+
+            // Users with area = all can edit every location.
+            if (permittedArea == "all")
+            {
+                return true;
+            }
+
+            // alex users can edit only invoices whose location is المعدية.
+            if (permittedArea == "alex")
+            {
+                return normalizedLocation == "المعدية";
+            }
+
+            return normalizedLocation == permittedArea;
+        }
+
+        private static string NormalizeArea(string area)
+        {
+            return (area ?? string.Empty).Trim();
         }
 
         private static object DbValue(string value)
@@ -584,14 +619,28 @@ namespace FollowInvoices.Controllers
             string invoiceDate, string invoiceReceiptDate, string requester,
             string vendorName, string sendToRequesterDate, string sendToVendorDate, string area)
         {
-            if (!CheckPermission().Contains("Change"))
+            string currentArea = area;
+            using (SqlConnection permissionConnection = new SqlConnection(_connectionString))
             {
-                ViewBag.ErrorMessage = "ليس لديك صلاحية لتعديل فاتورة";
-                return View("Failed");
+                permissionConnection.Open();
+                string currentAreaQuery = "SELECT Area FROM InvoiceDetails WHERE IsoNumber = @IsoNumber AND InvoiceNumber = @InvoiceNumber";
+                using (SqlCommand currentAreaCommand = new SqlCommand(currentAreaQuery, permissionConnection))
+                {
+                    currentAreaCommand.Parameters.AddWithValue("@IsoNumber", isoNumber ?? (object)DBNull.Value);
+                    currentAreaCommand.Parameters.AddWithValue("@InvoiceNumber", invoiceNumber ?? (object)DBNull.Value);
+                    using (SqlDataReader reader = currentAreaCommand.ExecuteReader())
+                    {
+                        if (reader.Read())
+                        {
+                            currentArea = reader["Area"] is DBNull ? null : reader["Area"]?.ToString();
+                        }
+                    }
+                }
             }
-            if (CheckPermittedArea() == "alex" && area != "المعدية")
+
+            if (!IsAdmin() || !CanEditArea(currentArea) || !CanEditArea(area))
             {
-                ViewBag.ErrorMessage = "ليس لديك صلاحية لتعديل فاتورة علي منطقة الرئيسي";
+                ViewBag.ErrorMessage = "ليس لديك صلاحية لتعديل فاتورة على هذه المنطقة";
                 return View("Failed");
             }
             IsoDetails isoDetails = new IsoDetails();

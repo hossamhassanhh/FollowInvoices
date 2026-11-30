@@ -1,8 +1,8 @@
-﻿@{
+@{
     ViewData["Title"] = "Home";
 }
 
-<body class="home-page">
+<div class="home-page">
     <div class="navigation-section">
         <div class="nav-card">
             <a href="" class="icon-label">
@@ -46,8 +46,6 @@
         <button class="custom-btn" onclick="lastStep()">تسليم القيود</button>
     </div>
 
-    <script src="/js/jquery-3.7.1.min.js"></script>
-
     <script type="text/javascript">
         function AddVendor() {
             var url = '@Url.Action("AddVendor", "Home")';
@@ -86,4 +84,4 @@
             window.location.href = url;
         }
     </script>
-</body>
+</div>

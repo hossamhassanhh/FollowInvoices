@@ -1,4 +1,4 @@
-﻿<style>
+<style>
     .auto-fit-input {
         text-align: center;
         font-size: larger;
@@ -107,207 +107,61 @@
             }
         }
     }
-    // Function to convert English digits to Arabic digits
-    string ToArabicDigits(object input)
-    {
-        if (input == null || input == DBNull.Value)
-            return string.Empty;
-
-        string text = input.ToString().Trim();
-        if (string.IsNullOrEmpty(text) || text == "null")
-            return string.Empty;
-
-        var cultureAr = new System.Globalization.CultureInfo("ar-EG");
-        var cultureEn = System.Globalization.CultureInfo.InvariantCulture;
-
-        // 1️⃣ Check if numeric (decimal or integer)
-        if (decimal.TryParse(text, System.Globalization.NumberStyles.Any, cultureEn, out decimal numberValue))
-        {
-            string numText = numberValue.ToString(cultureEn);
-            var arabicDigits = new[] { '٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩' };
-            var sb = new System.Text.StringBuilder();
-
-            foreach (char c in numText)
-            {
-                if (char.IsDigit(c))
-                    sb.Append(arabicDigits[c - '0']);
-                else if (c == '.')
-                    sb.Append('٫'); // Arabic decimal separator
-                else if (c == ',')
-                    sb.Append('٬'); // Arabic thousands separator
-                else
-                    sb.Append(c);
-            }
-
-            return sb.ToString();
-        }
-
-        // 2️⃣ Check if it's a DateTime (Arabic or English)
-        DateTime dateValue;
-        bool isDate =
-            DateTime.TryParse(text, cultureEn, System.Globalization.DateTimeStyles.None, out dateValue) ||
-            DateTime.TryParse(text, cultureAr, System.Globalization.DateTimeStyles.None, out dateValue);
-
-        if (isDate)
-        {
-            // Format date formally in Egyptian Arabic
-            string formattedDate = dateValue.ToString("dddd، dd MMMM yyyy", cultureAr);
-
-            // Convert digits to Arabic-Indic
-            var arabicDigits = new[] { '٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩' };
-            var sb = new System.Text.StringBuilder();
-
-            foreach (char c in formattedDate)
-            {
-                if (char.IsDigit(c))
-                    sb.Append(arabicDigits[c - '0']);
-                else
-                    sb.Append(c);
-            }
-
-            return sb.ToString();
-        }
-
-        // 3️⃣ Otherwise return text as is
-        else
-        {
-            string cultureText = text.ToString(cultureEn);
-            var arabicDigits = new[] { '٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩' };
-            var sb = new System.Text.StringBuilder();
-
-            foreach (char c in cultureText)
-            {
-                if (char.IsDigit(c) && !arabicDigits.Contains(c))
-                    sb.Append(arabicDigits[c - '0']);
-                else
-                    sb.Append(c);
-            }
-
-            return sb.ToString();
-        }
-    }
 
 }
 
-<!DOCTYPE html>
-<html>
-<head>
-    <script src="/js/jspdf.umd.min.js"></script>
-    <script src="/js/jspdf.plugin.autotable.js"></script>
-    <script src="/js/xlsx.full.min.js"></script>
-</head>
-<body>    
-    @* <div style="position: center;">
-
-        <input class="auto-fit-input" value="@ViewBag.ViewName" disabled />
-        @{
-            if (!string.IsNullOrEmpty(ViewBag.FilterDate))
-            {
-                <input class="auto-fit-input" value="@ViewBag.FilterDate" disabled />
-            }
-        }
-    </div> *@
-    <div id="printArea">
-
-        <div class="table-container">
-            @if (dataTable != null && dataTable.Rows.Count > 0 && visibleColumns.Count > 0)
-            {
-                <table id="dataTable">
-
-                    
-                    <thead>
-                        <tr>
-                            <th colspan="4" style="border:none;">
-                                <div class="print-header">
-                                    <img src="/Images/pms-logo.png" height="60" />
-                                    <h2>شركة خدمات البترول البحرية</h2>
-                                </div>
-                            </th>
-                            @* <th colspan="2" style="border:none;">
-                                <div class="print-header">
-                                    <h2>شركة خدمات البترول البحرية</h2>
-                                </div>
-                            </th> *@
-                            @* <th colspan="2" style="border:solid; background-color: steelblue !important; color: whitesmoke;">
-                                <div class="print-header">
-                                    <h2>
-                                        @ViewBag.ViewName
-                                    </h2>
-                                </div>
-                            </th> *@
-                            <th colspan="@visibleColumns.Count" style="border:none;"></th>
-                        </tr>
-                        <tr>
-                            <th colspan="@visibleColumns.Count/2" style="border: none;">
-                                <div class="print-header">
-                                    <h2>
-                                        @ViewBag.ViewName
-                                    </h2>
-                                    @{
-                                        if (!string.IsNullOrEmpty(ViewBag.FilterDate))
-                                        {
-                                            <h2>@ViewBag.FilterDate</h2>
-                                        }
-                                    }
-                                </div>
-                            </th>
-                            <th colspan="@visibleColumns.Count" style="border:none;"></th>
-                        </tr>
+<div id="printArea">
+    <div class="table-container">
+        @if (dataTable != null && dataTable.Rows.Count > 0 && visibleColumns.Count > 0)
+        {
+            <div class="print-header">
+                <img src="/Images/pms-logo.png" height="60" />
+                <h2>شركة خدمات البترول البحرية</h2>
+                <h2>@ViewBag.ViewName</h2>
+                @if (!string.IsNullOrEmpty(ViewBag.FilterDate))
+                {
+                    <h2>@ViewBag.FilterDate</h2>
+                }
+            </div>
+            <table id="dataTable">
+                <thead>
+                    <tr>
+                        @foreach (var col in visibleColumns.AsEnumerable().Reverse())
+                        {
+                            <th>@col.ColumnName</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (System.Data.DataRow row in dataTable.Rows)
+                    {
                         <tr>
                             @foreach (var col in visibleColumns.AsEnumerable().Reverse())
                             {
-                                <th>@col.ColumnName</th>
+                                <td>@Html.Raw(row[col])</td>
                             }
                         </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (System.Data.DataRow row in dataTable.Rows)
-                        {
-                            <tr>
-                                @foreach (var col in visibleColumns.AsEnumerable().Reverse())
-                                {
-                                    <td>@Html.Raw(row[col])</td>
-                                }
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            }
-            else
-            {
-                <p>غير مسجل</p>
-            }
-        </div>
-
+                    }
+                </tbody>
+            </table>
+        }
+        else
+        {
+            <p>غير مسجل</p>
+        }
     </div>
-    
+</div>
 
-    <div class="button-container" style="margin-bottom: 20px;">
-        <button class="custom-btn" onclick="printTable()">طباعة الجدول</button>
-        <button class="custom-btn" onclick="exportExcel()">تصدير كـ Excel</button>
-        <button class="custom-btn" onclick="GoToHomePage()">الرجوع إلي القائمة الرئيسية</button>
-    </div>
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            const inputs = document.querySelectorAll('.auto-fit-input');
+<div class="button-container" style="margin-bottom: 20px;">
+    <button class="custom-btn" onclick="printTable()">طباعة الجدول</button>
+    <button class="custom-btn" onclick="exportExcel()">تصدير كـ Excel</button>
+    <button class="custom-btn" onclick="GoToHomePage()">الرجوع إلي القائمة الرئيسية</button>
+</div>
 
-            inputs.forEach(input => {
-                // Create a temporary span to measure text width
-                const tempSpan = document.createElement('span');
-                tempSpan.style.visibility = 'hidden';
-                tempSpan.style.whiteSpace = 'pre';
-                tempSpan.style.font = window.getComputedStyle(input).font;
-                tempSpan.textContent = input.value || ' ';
-
-                document.body.appendChild(tempSpan);
-                const textWidth = tempSpan.offsetWidth;
-                document.body.removeChild(tempSpan);
-
-                // Set input width to text width + padding
-                input.style.width = (textWidth + 42) + 'px'; // 32px for padding (16px left + 16px right)
-            });
-        });
-    </script>
+@section Scripts {
+    <script src="/js/jspdf.umd.min.js"></script>
+    <script src="/js/jspdf.plugin.autotable.js"></script>
+    <script src="/js/xlsx.full.min.js"></script>
     <script>
         function GoToHomePage() {
             var url = '@Url.Action("Index", "Home")';
@@ -317,32 +171,73 @@
         function printTable() {
             window.print();
         }
-        // function printTable() {
-        //     // Create a new window for printing
-        //     const printWindow = window.open('', '_blank');
 
-        //     // Get the HTML content you want to print
-        //     const content = document.body.innerHTML;
-        //      printWindow.document.write(content);
-        //      printWindow.document.close();
-        // }
+        function cellText(cell) {
+            return (cell.innerText || cell.textContent || '').trim();
+        }
+
+        // Convert a cell string to a JS number so Excel SUM() works, or null if not numeric.
+        // Handles Arabic-Indic digits, Arabic decimal/thousands separators,
+        // currency symbols, grouping commas, and surrounding text-free spacing.
+        function toNumber(text) {
+            if (text === null || text === undefined) return null;
+            var s = String(text).trim();
+            if (s === '') return null;
+
+            // Arabic-Indic (٠-٩) and Extended Arabic-Indic (۰-۹) digits -> ASCII
+            s = s.replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); });
+            s = s.replace(/[۰-۹]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
+            // Arabic decimal separator ٫ -> . ; Arabic thousands separator ٬ -> ,
+            s = s.replace(/٫/g, '.').replace(/٬/g, ',');
+            // strip all whitespace incl. NBSP / bidi marks
+            s = s.replace(/[\s\u00A0\u200F\u200E\u202F]/g, '');
+            // drop currency symbols / letters / anything not numeric punctuation
+            s = s.replace(/[^0-9\-+.,]/g, '');
+            // remove thousands grouping commas
+            s = s.replace(/,/g, '');
+            if (s === '' || !/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(s)) return null;
+            var n = Number(s);
+            return isFinite(n) ? n : null;
+        }
+
         function exportExcel() {
-            const table = document.getElementById("dataTable");
-            const workbook = XLSX.utils.book_new();
-            const worksheetData = [];
+            var table = document.getElementById("dataTable");
+            if (!table || typeof XLSX === "undefined") return;
 
-            for (let row of table.rows) {
-                const rowData = [];
-                for (let cell of row.cells) {
-                    rowData.push(cell.innerText);
+            var rows = [];
+
+            // Real column-name header (skip print-header rows, colspans, empty cells)
+            var headRow = null;
+            if (table.tHead && table.tHead.rows.length) {
+                headRow = table.tHead.rows[table.tHead.rows.length - 1];
+            }
+            if (headRow) {
+                var header = [];
+                for (var h = 0; h < headRow.cells.length; h++) {
+                    header.push(cellText(headRow.cells[h]));
                 }
-                worksheetData.push(rowData);
+                rows.push(header);
             }
 
-            const worksheet = XLSX.utils.aoa_to_sheet(worksheetData);
+            // Data rows only (tbody); numeric cells become real numbers so SUM() works
+            var body = table.tBodies && table.tBodies[0];
+            if (body) {
+                for (var r = 0; r < body.rows.length; r++) {
+                    var tr = body.rows[r];
+                    var rowData = [];
+                    for (var c = 0; c < tr.cells.length; c++) {
+                        var text = cellText(tr.cells[c]);
+                        var num = toNumber(text);
+                        rowData.push(num !== null ? num : text);
+                    }
+                    rows.push(rowData);
+                }
+            }
+
+            var workbook = XLSX.utils.book_new();
+            var worksheet = XLSX.utils.aoa_to_sheet(rows);
             XLSX.utils.book_append_sheet(workbook, worksheet, "Sheet1");
             XLSX.writeFile(workbook, "table-data.xlsx");
         }
     </script>
-</body>
-</html>
+}

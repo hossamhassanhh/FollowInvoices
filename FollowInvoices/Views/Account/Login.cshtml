@@ -1,21 +1,11 @@
-﻿@{
+@{
     ViewData["Title"] = "Home";
 }
 
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-    <meta charset="UTF-8">
-    <title>@ViewData["Title"]</title>    
-</head>
-
-<body class="home-page">
-    <div class="home-wrapper">
-        
-
-        <!-- Login Form -->
-        <div class="form-container">
-            <div style = "margin-bottom: 30px ">
+<div class="home-wrapper home-page">
+    <!-- Login Form -->
+    <div class="form-container">
+        <div class="login-brand">
                 @* <h3>شركة خدمات البترول البحرية</h3> *@
                 <div class="icon-wrapper">
                     <svg class="followup-icon" xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 24 24">
@@ -47,9 +37,9 @@
             </div>
             <div class="input-wrapper">
                 <label for="password">الرقم السري</label>
-                <div style="position: relative;">
-                    <input type="password" id="password" required style="width: 100%; text-align: right; padding-left: 34px;">
-                    <span id="toggle-password" title="إظهار/اخفاء" style="position: absolute; left: 2px; top: 50%; transform: translateY(-50%); cursor: pointer; color: #0077b6;">🔒</span>
+                <div class="password-field">
+                    <input type="password" id="password" required>
+                    <button type="button" id="toggle-password" class="password-toggle" title="إظهار/اخفاء" aria-label="إظهار أو إخفاء كلمة المرور">🔒</button>
                 </div>
             </div>
             <div class="button-container">
@@ -100,5 +90,3 @@
             pwd.type = (pwd.type === 'password') ? 'text' : 'password';
         });
     </script>
-</body>
-</html>
