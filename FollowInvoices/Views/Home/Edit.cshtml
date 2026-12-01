@@ -1,46 +1,298 @@
-﻿<div class="form-container">
+<h2>تعديل فاتورة</h2>
+<div class="form-container">
     <div class="input-wrapper">
-        <label>رقم الساب المؤقت</label>
-        <input class="input" type="text" id="id" required>
+        <label for="user-name">اسم المستخدم</label>
+        <input type="text" id="user-name" value="@User.Identity.Name" disabled />
     </div>
     <div class="input-wrapper">
-        <label>حالة الفاتورة</label>
-        <input class="input" type="text" id="invoice-status" required>
+        <label for="iso-number">رقم الايزو</label>
+        <input type="text" id="iso-number" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required />
     </div>
     <div class="input-wrapper">
-        <label for="invoice-sap-status">حالة الفاتورة على ساب</label>
-        <select id="invoice-sap-status" required>
-            <option value="" disabled selected>اختر حالة الفاتورة</option>
-            <option value="hold">Hold</option>
-            <option value="park">Park</option>
-            <option value="post">Post</option>
+        <label for="iso-date">تاريخ الايزو</label>
+        <input type="text" id="iso-date" disabled />
+    </div>
+    <div class="input-wrapper">
+        <label for="vendorSearch">المورد</label>
+        <div class="custom-select-container" id="vendor-container">
+            <input type="text" id="vendorSearch" class="search-box" placeholder="اختر المورد..." readonly required />
+            <div id="vendorOptions" class="options-list"></div>
+        </div>
+    </div>
+    <div class="input-wrapper">
+        <label>رقم الفاتورة</label>
+        <div class="div-container">
+            <input type="text" id="invoice-number" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="unicode-bidi: plaintext;" required>
+            <button class="btn" onclick="updateInvoiceData()">استعلام</button>
+        </div>
+    </div>
+    <div class="input-wrapper">
+        <label for="po-number">رقم امر التوريد</label>
+        <input type="text" id="po-number" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+    </div>
+    <div class="input-wrapper">
+        <label for="invoice-value-1">مبلغ الفاتورة ١</label>
+        <input id="invoice-value-1" type="number" inputmode="decimal" min="0" step="any" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
+    </div>
+    <div class="input-wrapper">
+        <label for="currency-1">العملة ١</label>
+        <select id="currency-1" required>
+            <option value="" selected></option>
+            <option value="جنيه مصرى">جنيه مصرى</option>
+            <option value="دولار امريكي">دولار امريكي</option>
+            <option value="يورو">يورو</option>
+            <option value="جنيه استرليني">جنيه استرليني</option>
+            <option value="ریال سعودی">ریال سعودی</option>
+            <option value="کرونه نرویجی">کرونه نرویجی</option>
+            <option value="ین يابانی">ین يابانی</option>
+            <option value="درهم اماراتي">درهم اماراتي</option>
+        </select>
+    </div>
+    <div class="input-wrapper">
+        <label for="invoice-value-2">مبلغ الفاتورة ٢</label>
+        <input id="invoice-value-2" type="number" inputmode="decimal" min="0" step="any" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+    </div>
+    <div class="input-wrapper">
+        <label for="currency-2">العملة ٢</label>
+        <select id="currency-2">
+            <option value="" selected></option>
+            <option value="جنيه مصرى">جنيه مصرى</option>
+            <option value="دولار امريكي">دولار امريكي</option>
+            <option value="يورو">يورو</option>
+            <option value="جنيه استرليني">جنيه استرليني</option>
+            <option value="ریال سعودی">ریال سعودی</option>
+            <option value="کرونه نرویجی">کرونه نرویجی</option>
+            <option value="ین يابانی">ین يابانی</option>
+            <option value="درهم اماراتي">درهم اماراتي</option>
+        </select>
+    </div>
+    <div class="input-wrapper">
+        <label for="invoice-date">تاريخ الفاتورة</label>
+        <input class="input" type="date" id="invoice-date" lang="ar" required>
+    </div>
+    <div class="input-wrapper">
+        <label for="invoice-receipt-date">تاريخ استلام الفاتورة</label>
+        <input class="input" type="date" id="invoice-receipt-date" lang="ar" required>
+    </div>
+    <div class="input-wrapper">
+        <label for="requester">الجهة الطالبة</label>
+        <select id="requester" required>
+            <option value="" selected></option>
+            <option value="إدارة العلاقات العامة">إدارة العلاقات العامة</option>
+            <option value="إدارة المشتريات">إدارة المشتريات</option>
+            <option value="إدارة المشروعات">إدارة المشروعات</option>
+            <option value="إدارة المشروعات ١">إدارة المشروعات ١</option>
+            <option value="الادارة الطبية">الادارة الطبية</option>
+            <option value="إدارة التشغيل و الصيانة">إدارة التشغيل و الصيانة</option>
+            <option value="إدارة الشئون الإدارية">إدارة الشئون الإدارية</option>
+            <option value="إدارة الشئون القانونية">إدارة الشئون القانونية</option>
+            <option value="إدارة المساحة">إدارة المساحة</option>
+            <option value="إدارة تكنولوجيا المعلومات">إدارة تكنولوجيا المعلومات</option>
+            <option value="إدارة الشئون المالية">إدارة الشئون المالية</option>
+            <option value="إدارة الغطس">إدارة الغطس</option>
+            <option value="إدارة الوحدات الديناميكية">إدارة الوحدات الديناميكية</option>
+            <option value="إدارة الوحدات الغير ديناميكية">إدارة الوحدات الغير ديناميكية</option>
+            <option value="إدارة التخطيط">إدارة التخطيط</option>
+            <option value="إدارة الصيانة البرية">إدارة الصيانة البرية</option>
+            <option value="إدارة مراقبة وتوكيد الجودة">إدارة مراقبة وتوكيد الجودة</option>
+            <option value="إدارة الأعمال البحرية">إدارة الأعمال البحرية</option>
+            <option value="إدارة الجمارك">إدارة الجمارك</option>
+            <option value="إدارة العلاقات الحكومية">إدارة العلاقات الحكومية</option>
+            <option value="مكتب رئيس مجلس الإدارة">مكتب رئيس مجلس الإدارة</option>
+            <option value="إدارة الصحة والسلامة المهنية">إدارة الصحة والسلامة المهنية</option>
+            <option value="إدارة تنمية الاعمال">إدارة تنمية الاعمال</option>
+        </select>
+    </div>
+    <div class="input-wrapper" id="to-requester-div">
+        <label for="to-requester-date">تاريخ الارسال للجهة الطالبة</label>
+        <input class="input" type="date" id="to-requester-date" lang="ar">
+    </div>
+    <div class="input-wrapper">
+        <label for="back-to-vendor">ارجاع فاتورة للمورد</label>
+        <select id="back-to-vendor">
+            <option value="لا" selected>لا</option>
+            <option value="نعم">نعم</option>
+        </select>
+    </div>
+    <div class="input-wrapper" id="to-vendor-div" style="display: none;">
+        <label for="to-vendor-date">تاريخ الارسال للمورد</label>
+        <input class="input" type="date" id="to-vendor-date" lang="ar">
+    </div>
+    <div class="input-wrapper">
+        <label for="area">الموقع</label>
+        <select id="area" required>
+            @{ var areaOptions = (ViewBag.AreaOptions ?? new List<string> { "الرئيسي", "المعدية" }); }
+            @for (var j = 0; j < areaOptions.Count; j++)
+            {
+                if (j == 0)
+                {
+                    <option value="@areaOptions[j]" selected>@areaOptions[j]</option>
+                }
+                else
+                {
+                    <option value="@areaOptions[j]">@areaOptions[j]</option>
+                }
+            }
         </select>
     </div>
     <div class="button-container">
+        <button class="custom-btn" onclick="RedirectToExecuteEditAction()">حفظ التعديل</button>
         <button class="custom-btn" onclick="GoToHomePage()">الرجوع إلي القائمة الرئيسية</button>
-        <button class="custom-btn" onclick="RedirectToExecuteEditAction()">تنفيذ</button>
     </div>
 </div>
 
+<style>
+    .custom-select-container { position: relative; width: 100%; direction: rtl; text-align: right; }
+    .search-box { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #ccc; border-radius: 6px; }
+    .options-list { position: absolute; z-index: 10; width: 100%; max-height: 150px; overflow-y: auto; background-color: #fff; border: 1px solid #ccc; border-top: none; display: none; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+    .options-list div { padding: 8px; cursor: pointer; }
+    .options-list div:hover { background-color: #f2f2f2; }
+</style>
+
 <script src="/js/jquery-3.7.1.min.js"></script>
-
-<script type="text/javascript">
-    function GoToHomePage() {
-        var url = '@Url.Action("Index", "Home")';
-        window.location.href = url;
+<script>
+    const backToVendorSelect = document.getElementById('back-to-vendor');
+    const toVendorDiv = document.getElementById('to-vendor-div');
+    function syncBackToVendor() {
+        toVendorDiv.style.display = backToVendorSelect.value === 'نعم' ? 'block' : 'none';
     }
+    backToVendorSelect.addEventListener('change', syncBackToVendor);
+    syncBackToVendor();
+
+    function GoToHomePage() { window.location.href = '@Url.Action("Index", "Home")'; }
+    function getElementValue(elementId) {
+        const element = document.getElementById(elementId);
+        if (!element) return null;
+        if (element.tagName === 'SELECT') return element.options[element.selectedIndex]?.value || "";
+        return element.value || "";
+    }
+    function setElementValue(elementId, value) {
+        const element = document.getElementById(elementId);
+        if (!element) return;
+        if (element.tagName === 'SELECT') {
+            for (let i = 0; i < element.options.length; i++) {
+                if (element.options[i].value == value) { element.selectedIndex = i; break; }
+            }
+        } else { element.value = value ?? ""; }
+        $(element).trigger('change');
+    }
+
+    // Vendor searchable dropdown
+    const searchInput = document.getElementById('vendorSearch');
+    const optionsList = document.getElementById('vendorOptions');
+    let selectedVendor = '';
+    function loadVendors() {
+        $.ajax({
+            url: '@Url.Action("GetAllVendors", "Home")',
+            type: 'GET',
+            success: function (data) {
+                optionsList.innerHTML = '';
+                data.forEach(v => {
+                    const name = v?.vendorName ?? v;
+                    const div = document.createElement('div');
+                    div.textContent = name;
+                    div.dataset.value = name;
+                    div.onclick = () => { searchInput.value = name; selectedVendor = name; optionsList.style.display = 'none'; };
+                    optionsList.appendChild(div);
+                });
+            }
+        });
+    }
+    searchInput.addEventListener('click', () => {
+        optionsList.style.display = optionsList.style.display === 'block' ? 'none' : 'block';
+    });
+    searchInput.addEventListener('input', () => {
+        const filter = searchInput.value.toLowerCase();
+        const items = optionsList.querySelectorAll('div');
+        items.forEach(item => { item.style.display = item.textContent.toLowerCase().includes(filter) ? 'block' : 'none'; });
+        optionsList.style.display = 'block';
+        selectedVendor = '';
+    });
+    document.addEventListener('click', (e) => {
+        if (!document.getElementById('vendor-container').contains(e.target)) optionsList.style.display = 'none';
+    });
+    loadVendors();
+
+    function updateInvoiceData() {
+        var isoNumber = getElementValue('iso-number');
+        var invoiceNumber = getElementValue('invoice-number');
+        if (!isoNumber || !invoiceNumber) { alert('يرجى إدخال رقم الايزو ورقم الفاتورة'); return; }
+        $.ajax({
+            url: '@Url.Action("GetInvoiceDataByIsoAndInvoice", "Home")',
+            type: 'GET',
+            data: { isoNumber: isoNumber, invoiceNumber: invoiceNumber },
+            success: function (response) {
+                if (response.success) {
+                    var d = response.details;
+                    setElementValue('iso-date', d.isoDate);
+                    setElementValue('vendorSearch', d.vendorName);
+                    selectedVendor = d.vendorName || '';
+                    setElementValue('po-number', d.poNumber);
+                    setElementValue('invoice-value-1', d.invoiceValue1);
+                    setElementValue('currency-1', d.currency1);
+                    setElementValue('invoice-value-2', d.invoiceValue2);
+                    setElementValue('currency-2', d.currency2);
+                    setElementValue('invoice-date', d.invoiceDate);
+                    setElementValue('invoice-receipt-date', d.invoiceReceiptDate);
+                    setElementValue('requester', d.requester);
+                    setElementValue('to-requester-date', d.sendtoRequesterDate);
+                    setElementValue('area', d.area);
+                    if (d.sendtoVendorDate) {
+                        setElementValue('back-to-vendor', 'نعم');
+                        setElementValue('to-vendor-date', d.sendtoVendorDate);
+                    } else {
+                        setElementValue('back-to-vendor', 'لا');
+                        setElementValue('to-vendor-date', '');
+                    }
+                    syncBackToVendor();
+                } else {
+                    alert(response.message || 'لم يتم العثور على الفاتورة');
+                }
+            },
+            error: function () { alert('حدث خطأ أثناء الاستعلام عن الفاتورة'); }
+        });
+    }
+
     function RedirectToExecuteEditAction() {
-        var id = document.getElementById('id').value;
-        var invoiceStatus = document.getElementById('invoice-status').value;
-        var invoiceSapStatus = document.getElementById('invoice-sap-status').value;
+        var userName = getElementValue('user-name');
+        var isoNumber = getElementValue('iso-number');
+        var isoDate = getElementValue('iso-date');
+        var invoiceNumber = getElementValue('invoice-number');
+        var vendorName = selectedVendor || getElementValue('vendorSearch');
+        var poNumber = getElementValue('po-number');
+        var invoiceValue1 = getElementValue('invoice-value-1');
+        var currency1 = getElementValue('currency-1');
+        var invoiceValue2 = getElementValue('invoice-value-2');
+        var currency2 = getElementValue('currency-2');
+        var invoiceDate = getElementValue('invoice-date');
+        var invoiceReceiptDate = getElementValue('invoice-receipt-date');
+        var requester = getElementValue('requester');
+        var toRequesterDate = getElementValue('to-requester-date');
+        var backToVendor = getElementValue('back-to-vendor');
+        var toVendorDate = getElementValue('to-vendor-date');
+        var area = getElementValue('area');
 
-        // Construct the URL with parameters
+        if (!isoNumber || !invoiceNumber) { alert('يرجى إدخال رقم الايزو ورقم الفاتورة'); return; }
+        if (!vendorName) { alert('يرجى اختيار المورد'); return; }
+        if (backToVendor === 'نعم' && !toVendorDate) { alert('يرجى إدخال تاريخ الارسال للمورد'); return; }
+
         var url = '@Url.Action("ExecuteEdit", "Home")' +
-            '?id=' + encodeURIComponent(id) +
-            '&invoiceStatus=' + encodeURIComponent(invoiceStatus) +
-            '&invoiceSapStatus=' + encodeURIComponent(invoiceSapStatus);
-
-        // Redirect to the URL
+            '?userName=' + encodeURIComponent(userName) +
+            '&isoNumber=' + encodeURIComponent(isoNumber) +
+            '&isoDate=' + encodeURIComponent(isoDate) +
+            '&invoiceNumber=' + encodeURIComponent(invoiceNumber) +
+            '&poNumber=' + encodeURIComponent(poNumber) +
+            '&invoiceValue1=' + encodeURIComponent(invoiceValue1) +
+            '&invoiceValue2=' + encodeURIComponent(invoiceValue2) +
+            '&currency1=' + encodeURIComponent(currency1) +
+            '&currency2=' + encodeURIComponent(currency2) +
+            '&invoiceDate=' + encodeURIComponent(invoiceDate) +
+            '&invoiceReceiptDate=' + encodeURIComponent(invoiceReceiptDate) +
+            '&requester=' + encodeURIComponent(requester) +
+            '&vendorName=' + encodeURIComponent(vendorName) +
+            '&sendToRequesterDate=' + encodeURIComponent(toRequesterDate) +
+            '&sendToVendorDate=' + encodeURIComponent(backToVendor === 'نعم' ? toVendorDate : '') +
+            '&area=' + encodeURIComponent(area);
         window.location.href = url;
     }
 </script>

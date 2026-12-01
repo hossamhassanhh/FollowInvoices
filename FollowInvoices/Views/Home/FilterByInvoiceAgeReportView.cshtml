@@ -8,6 +8,14 @@
             <option value="45">أكثر من 45 يوم</option>
         </select>
     </div>
+    <div class="input-wrapper">
+        <label for="delivery-status">تسليم القيود</label>
+        <select id="delivery-status">
+            <option value="" selected>الكل</option>
+            <option value="notEmpty">تم التسليم</option>
+            <option value="empty">لم يتم التسليم</option>
+        </select>
+    </div>
     <div class="button-container">        
         <button class="custom-btn" onclick="FilterByInvoiceAgeReport()">تنفيذ</button>
         <button class="custom-btn" onclick="GoToQueryMainPage()">الرجوع إلي قائمة التقارير</button>
@@ -35,8 +43,10 @@
     }
     function FilterByInvoiceAgeReport() {
         var days = getElementValue("days");
+        var deliveryStatus = getElementValue("delivery-status");
         var url = '@Url.Action("FilterByInvoiceAgeReport", "Home")' +
-            '?days=' + encodeURIComponent(days);
+            '?days=' + encodeURIComponent(days) +
+            '&deliveryStatus=' + encodeURIComponent(deliveryStatus);
         window.location.href = url;
     }
     function GoToHomePage() {

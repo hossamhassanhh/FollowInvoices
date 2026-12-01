@@ -1,4 +1,7 @@
 ﻿<h2>اضافة لطلب صرف</h2>
+@{
+    var permittedArea = (ViewBag.PermittedArea as string ?? "all").Trim().ToLower();
+}
 <div class="form-container">
     <div class="input-wrapper">
         <label for="vendor-dropdown">المورد</label>
@@ -33,6 +36,23 @@
             }
 </select>
     </div>
+    @if (permittedArea == "alex")
+    {
+        <div class="input-wrapper">
+            <label for="cairo-employee-name">اسم موظف القاهرة</label>
+            <select id="cairo-employee-name">
+                <option value="" selected>اختر موظف القاهرة</option>
+                @foreach (var cairoEmployee in FollowInvoices.Models.EmployeeDirectory.CairoEmployees)
+                {
+                    <option value="@cairoEmployee">@cairoEmployee</option>
+                }
+            </select>
+        </div>
+        <div class="input-wrapper">
+            <label for="cairo-receipt-date">تاريخ استلام القاهرة</label>
+            <input class="input" type="date" id="cairo-receipt-date" lang="ar">
+        </div>
+    }
     <div class="input-wrapper">
         <label for="exchange-number">رقم الصرف</label>
         <input type="text" id="exchange-number" value="@ViewBag.NextExchangeNumber" disabled>
@@ -323,6 +343,10 @@
         let currency = document.getElementById('currency').value;
         let backToRequester = document.getElementById('back-to-requester').value;
         let toRequesterDate = document.getElementById('to-requester-date').value;
+        let cairoEmployeeNameEl = document.getElementById('cairo-employee-name');
+        let cairoReceiptDateEl = document.getElementById('cairo-receipt-date');
+        let cairoEmployeeName = cairoEmployeeNameEl ? cairoEmployeeNameEl.value : '';
+        let cairoReceiptDate = cairoReceiptDateEl ? cairoReceiptDateEl.value : '';
 
         let url = '@Url.Action("ExecuteExchange", "Home")' +
             '?vendorName=' + encodeURIComponent(vendorName) +
@@ -333,7 +357,9 @@
             '&invoiceValue=' + encodeURIComponent(invoiceValue) +
             '&currency=' + encodeURIComponent(currency) +
             '&backToRequester=' + encodeURIComponent(backToRequester) +
-            '&toRequesterDate=' + encodeURIComponent(toRequesterDate);
+            '&toRequesterDate=' + encodeURIComponent(toRequesterDate) +
+            '&cairoEmployeeName=' + encodeURIComponent(cairoEmployeeName) +
+            '&cairoReceiptDate=' + encodeURIComponent(cairoReceiptDate);
 
         window.location.href = url;
     }
@@ -420,6 +446,10 @@
                     setElementValue('invoice-entree', responseDetails.invoiceEntree);
                     setElementValue('exchange-case', responseDetails.exchangeCase);
                     setElementValue('exchange-number', responseDetails.exchangeNumber);
+                    if (document.getElementById('cairo-employee-name')) {
+                        setElementValue('cairo-employee-name', responseDetails.cairoEmployeeName || '');
+                        setElementValue('cairo-receipt-date', responseDetails.cairoReceiptDate || '');
+                    }
                 },
                 error: function (xhr, status, error) {
                     console.error('Error fetching invoice data:', error);

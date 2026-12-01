@@ -168,6 +168,20 @@ namespace FollowInvoices.Controllers
             return area == "الرئيسي" ? 100 : 1100;
         }
 
+        // Adds the Cairo receipt fields for Alexandria exchange requests when missing.
+        private static void EnsureCairoExchangeColumns(SqlConnection connection)
+        {
+            const string query = @"
+IF COL_LENGTH('dbo.InvoiceDetails','CairoEmployeeName') IS NULL
+    ALTER TABLE dbo.InvoiceDetails ADD CairoEmployeeName nvarchar(200) NULL;
+IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
+    ALTER TABLE dbo.InvoiceDetails ADD CairoReceiptDate date NULL;";
+            using (SqlCommand command = new SqlCommand(query, connection))
+            {
+                command.ExecuteNonQuery();
+            }
+        }
+
         public IActionResult AddVendor()
         {            
             var vendors = new List<Vendor>();
@@ -696,14 +710,17 @@ namespace FollowInvoices.Controllers
                 ViewBag.ErrorMessage = "ليس لديك صلاحية لاضافة طلب صرف";
                 return View("Failed");
             }
-            string area = (CheckPermittedArea() == "alex") ? "المعدية" : "الرئيسي";
-            ViewBag.Employees = EmployeeDirectory.EmployeesForArea(CheckPermittedArea());
+            string permittedArea = CheckPermittedArea();
+            string area = (permittedArea == "alex") ? "المعدية" : "الرئيسي";
+            ViewBag.PermittedArea = permittedArea;
+            ViewBag.Employees = EmployeeDirectory.EmployeesForArea(permittedArea);
             DateTime currentDateOnly = DateTime.Now.Date;
             ViewBag.IsoDate = currentDateOnly.ToString("yyyy-MM-dd");
             
             using (SqlConnection connection = new SqlConnection(_connectionString))
             {
                 connection.Open();
+                EnsureCairoExchangeColumns(connection);
                 string getIso = @"SELECT MAX(ExchangeNumber) FROM InvoiceDetails where Area = @Area";
                 int NextExchangeNumber = area == "الرئيسي" ? 100 : 1100;
                 // Execute your SQL query using the connection
@@ -729,14 +746,17 @@ namespace FollowInvoices.Controllers
         }        
         [HttpGet]
         public IActionResult ExecuteExchange(string vendorName, string invoiceNumbers, string exchangeNumber, string exchangeCase, string employeeName, 
-             string invoiceValue, string currency, string backToRequester, string toRequesterDate)
+             string invoiceValue, string currency, string backToRequester, string toRequesterDate,
+             string cairoEmployeeName, string cairoReceiptDate)
         {
             try
             {
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
                     connection.Open();
-                    string exchangeNumberArea = (CheckPermittedArea() == "alex") ? "المعدية" : "الرئيسي";
+                    EnsureCairoExchangeColumns(connection);
+                    bool isAlex = CheckPermittedArea() == "alex";
+                    string exchangeNumberArea = isAlex ? "المعدية" : "الرئيسي";
                     if (string.IsNullOrWhiteSpace(exchangeNumber))
                     {
                         exchangeNumber = GetNextExchangeNumber(connection, exchangeNumberArea).ToString();
@@ -791,10 +811,14 @@ namespace FollowInvoices.Controllers
                                 }
                             }
                         }
-                        // Create the update query with parameters to prevent SQL injection
+                        // Create the update query with parameters to prevent SQL injection.
+                        // Alexandria users also record the Cairo employee and receipt date.
+                        string cairoColumns = isAlex
+                            ? ", CairoEmployeeName = @CairoEmployeeName, CairoReceiptDate = @CairoReceiptDate"
+                            : "";
                         string insertQuery = @"UPDATE InvoiceDetails SET EmployeeName = @EmployeeName , ExchangeNumber = @ExchangeNumber , 
                                      ExchangeCase = @ExchangeCase, InvoiceExchangeValue = @InvoiceExchangeValue, ExchangeCurrency = @ExchangeCurrency
-                                    , BackToRequester = @BackToRequester, ToRequesterDate = @ToRequesterDate 
+                                    , BackToRequester = @BackToRequester, ToRequesterDate = @ToRequesterDate" + cairoColumns + @"
                                     WHERE VendorName = @VendorName and InvoiceNumber = @InvoiceNumber";
 
                         // Execute the update query using a parameterized SqlCommand
@@ -810,6 +834,11 @@ namespace FollowInvoices.Controllers
                             command.Parameters.AddWithValue("@ExchangeCurrency", DbValue(currency));
                             command.Parameters.AddWithValue("@BackToRequester", DbValue(backToRequester));
                             command.Parameters.AddWithValue("@ToRequesterDate", DbValue(toRequesterDate));
+                            if (isAlex)
+                            {
+                                command.Parameters.AddWithValue("@CairoEmployeeName", DbValue(cairoEmployeeName));
+                                command.Parameters.AddWithValue("@CairoReceiptDate", DbValue(cairoReceiptDate));
+                            }
 
                             command.ExecuteNonQuery();
                         }
@@ -924,6 +953,16 @@ namespace FollowInvoices.Controllers
         }
         public IActionResult Edit()
         {
+            if (!IsAdmin())
+            {
+                ViewBag.ErrorMessage = "ليس لديك صلاحية لتعديل الفاتورة";
+                return View("Failed");
+            }
+            string permittedArea = CheckPermittedArea();
+            ViewBag.AreaOptions = permittedArea == "alex"
+                ? new List<string> { "المعدية" }
+                : new List<string> { "الرئيسي", "المعدية" };
+            ViewBag.Employees = EmployeeDirectory.EmployeesForArea(permittedArea);
             return View();
         }
         //[HttpGet]
@@ -2053,9 +2092,10 @@ namespace FollowInvoices.Controllers
             }            
         }
         [HttpGet]
-        public IActionResult FilterByInvoiceAgeReport(int days)
+        public IActionResult FilterByInvoiceAgeReport(int days, string deliveryStatus)
         {
             ViewBag.ViewName = "استعلام بالفواتير حسب عمر الفاتورة";
+            ViewBag.AlwaysShowColumns = "تسليم القيود|تاريخ تسليم القيد";
             try
             {
                 if (days != 21 && days != 30 && days != 45)
@@ -2085,8 +2125,19 @@ namespace FollowInvoices.Controllers
     IsoNumber AS 'رقم الايزو'
 FROM 
     InvoiceDetails 
-WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days
-ORDER BY InvoiceDate ASC";
+WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days";
+
+                // Filter by delivery of entries (تسليم القيود): empty or not.
+                if (deliveryStatus == "empty")
+                {
+                    sqlQuery += " AND (FinalizeExchangeCase IS NULL OR RTRIM(FinalizeExchangeCase) = '')";
+                }
+                else if (deliveryStatus == "notEmpty")
+                {
+                    sqlQuery += " AND FinalizeExchangeCase IS NOT NULL AND RTRIM(FinalizeExchangeCase) <> ''";
+                }
+
+                sqlQuery += " ORDER BY InvoiceDate ASC";
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
@@ -2831,8 +2882,9 @@ ORDER BY InvoiceDate ASC";
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
                     connection.Open();
+                    EnsureCairoExchangeColumns(connection);
                     var invoiceData = new Invoicedata();
-                    string query = "SELECT EmployeeName, ExchangeCurrency, BackToRequester, ToRequesterDate, Area, InvoiceEntree, ExchangeCase, ExchangeNumber FROM InvoiceDetails WHERE VendorName = @VendorName and InvoiceNumber = @InvoiceNumber";
+                    string query = "SELECT EmployeeName, ExchangeCurrency, BackToRequester, ToRequesterDate, Area, InvoiceEntree, ExchangeCase, ExchangeNumber, CairoEmployeeName, CairoReceiptDate FROM InvoiceDetails WHERE VendorName = @VendorName and InvoiceNumber = @InvoiceNumber";
                     
                     using (SqlCommand command = new SqlCommand(query, connection))
                     {
@@ -2856,6 +2908,9 @@ ORDER BY InvoiceDate ASC";
                                 invoiceData.invoiceEntree = reader["InvoiceEntree"]?.ToString();
                                 invoiceData.exchangeCase = reader["ExchangeCase"]?.ToString();
                                 invoiceData.exchangeNumber = reader["ExchangeNumber"]?.ToString();
+                                invoiceData.cairoEmployeeName = reader["CairoEmployeeName"]?.ToString();
+                                invoiceData.cairoReceiptDate = reader["CairoReceiptDate"] is DBNull ? null
+                    : Convert.ToDateTime(reader["CairoReceiptDate"]).ToString("yyyy-MM-dd");
                             }
                             else
                             {

@@ -14,5 +14,7 @@
         public  string finalizeExchangeDate { get; set; }
         public  string exchangeCase { get; set; }
         public  string PONumber { get; set; }
+        public  string cairoEmployeeName { get; set; }
+        public  string cairoReceiptDate { get; set; }
 }
 }

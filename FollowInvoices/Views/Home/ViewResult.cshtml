@@ -13,57 +13,339 @@
         background-color: #f8f9fa;
         box-sizing: border-box;
     }
-    @@media print {
-        body *
 
-    {
-        visibility: hidden;
-    }
-
-    #printArea,
-    #printArea * {
-        visibility: visible;
-    }
-
-    #printArea {
-        position: absolute;
-        left: 0;
-        top: 0;
-        width: 100%;
-        direction: rtl;
-    }
-
-        .print-header {
-            display: flex;
-            justify-content: flex-end; /* يمين الصفحة */
-            align-items: center;
-            gap: 10px;
-            direction: rtl;
-            text-align: right;
-            padding: 5px 10px;
+    /* ===== Excel sheet view (screen) ===== */
+    @@media screen {
+        #printArea {
+            --excel-line: #d4d4d4;
+            --excel-header: #f3f3f3;
+            --excel-gutter: #e9e9e9;
+            --excel-gutter-text: #6b7280;
+            --excel-text: #1f2328;
+            --excel-accent: #107c41;
         }
 
-            .print-header img {
-                height: 60px;
-            }
+        #printArea .table-container {
+            width: 100%;
+            overflow-x: auto;
+            margin-top: 8px;
+            border: 1px solid var(--excel-line);
+            background: #fff;
+        }
 
-            .print-header h2 {
-                margin: 0;
-                font-size: 18px;
-                white-space: nowrap;
-            }
+        /* Report header: logo left, title centered */
+        #printArea .print-header {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            direction: rtl;
+            text-align: center;
+            min-height: 52px;
+            padding: 8px 0;
+            border-bottom: 1px solid var(--excel-line);
+            margin: 0;
+            background: #fff;
+        }
 
-    table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 11px;
+        #printArea .print-header img {
+            position: absolute;
+            left: 0;
+            height: 48px;
+            width: auto;
+        }
+
+        #printArea .print-title {
+            position: static;
+            margin: 0;
+            font-size: 18px;
+            font-weight: 700;
+            text-align: center;
+            direction: rtl;
+            color: var(--excel-text);
+        }
+
+        #printArea .print-header h2:not(.print-title) {
+            position: absolute;
+            right: 0;
+            margin: 0;
+            font-size: 14px;
+            color: var(--excel-gutter-text);
+        }
+
+        /* Developer credit is for PRINT ONLY */
+        #printArea .print-footer {
+            display: none;
+        }
+
+        /* Spreadsheet grid: white cells, thin light gridlines */
+        table#dataTable {
+            width: 100%;
+            border-collapse: collapse;
+            border: 0;
+            background: #fff;
+            color: var(--excel-text);
+            direction: rtl;
+            text-align: right;
+            font-family: Calibri, 'Segoe UI', Tahoma, Arial, sans-serif;
+            font-size: 13px;
+            line-height: 1.4;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Column-name header row: flat light gray, no navy */
+        table#dataTable thead tr.excel-colnames th {
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            background: var(--excel-header);
+            color: var(--excel-text);
+            font-weight: 700;
+            font-size: 12px;
+            text-align: right;
+            vertical-align: middle;
+            padding: 6px 10px;
+            border: 1px solid var(--excel-line);
+            white-space: normal;
+        }
+
+        /* Filter row: Excel-like AutoFilter inputs */
+        table#dataTable thead tr.excel-filters th {
+            background: #fff;
+            padding: 4px 6px;
+            border: 1px solid var(--excel-line);
+            vertical-align: middle;
+        }
+
+        table#dataTable .excel-filter {
+            width: 100%;
+            min-width: 72px;
+            box-sizing: border-box;
+            border: 1px solid #cbd5e1;
+            border-radius: 2px;
+            padding: 3px 6px;
+            font: inherit;
+            font-size: 12px;
+            color: var(--excel-text);
+            background: #fff;
+            direction: rtl;
+        }
+
+        table#dataTable .excel-filter:focus {
+            outline: 2px solid rgba(16, 124, 65, 0.25);
+            border-color: var(--excel-accent);
+        }
+
+        /* Data cells: plain white spreadsheet cells */
+        table#dataTable tbody td {
+            background: #fff;
+            color: var(--excel-text);
+            padding: 5px 10px;
+            border: 1px solid var(--excel-line);
+            vertical-align: middle;
+            overflow-wrap: normal; /* never split an Arabic word across lines */
+            word-break: keep-all;
+        }
+
+        /* No zebra striping / hover shading: keep a flat sheet look */
+        table#dataTable tbody tr,
+        table#dataTable tbody tr:nth-child(even),
+        table#dataTable tbody tr:nth-child(odd) {
+            background: #fff;
+        }
+
     }
 
-    th, td {
-        border: 1px solid #000;
-        padding: 4px;
-    }
+    .print-title { color: #1f4e79; }
 
+    @@media print {
+        /* Excel-only chrome (filters) is not printed */
+        #printArea .excel-filters {
+            display: none !important;
+        }
+
+        html, body {
+            height: auto !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #fff !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+
+        /* When JS moves printArea to body, hide everything else cleanly */
+        body.printing-report > *:not(#printArea):not(script):not(style) {
+            display: none !important;
+        }
+
+        body.printing-report #printArea {
+            position: static !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            padding: 0 0 12mm 0 !important; /* room for fixed footer */
+            direction: rtl;
+            background: #fff !important;
+            overflow: visible !important;
+        }
+
+        /* Fallback when printArea is still nested (Ctrl+P without JS hook edge cases) */
+        header, footer, nav, .button-container, .no-print, #footer, .site-footer, .user-bar {
+            display: none !important;
+        }
+
+        body * {
+            visibility: hidden !important;
+        }
+
+        #printArea,
+        #printArea * {
+            visibility: visible !important;
+        }
+
+        #printArea {
+            position: absolute !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            padding: 0 0 12mm 0 !important;
+            direction: rtl;
+            background: #fff !important;
+            overflow: visible !important;
+        }
+
+        #printArea .print-header {
+            display: flex !important;
+            justify-content: center !important; /* title in the middle */
+            align-items: center !important;
+            position: relative !important;
+            direction: rtl !important;
+            text-align: center !important;
+            padding: 0 0 4mm 0 !important;
+            border-bottom: 1px solid #c9d1d9 !important;
+            margin-bottom: 3mm !important;
+            min-height: 60px !important;
+        }
+
+        #printArea .print-header img {
+            display: block !important;
+            position: absolute !important;
+            left: 0 !important;
+            top: 0 !important;
+            height: 60px !important;
+            width: auto !important;
+            max-height: 60px !important;
+        }
+
+        #printArea .print-title {
+            position: static !important;
+            margin: 0 !important;
+            font-size: 16pt !important;
+            font-weight: bold !important;
+            white-space: nowrap !important;
+            direction: rtl !important;
+            text-align: center !important;
+            color: #000 !important;
+        }
+
+        /* Only the optional filter-date title is pinned right; the main title stays centered */
+        #printArea .print-header h2:not(.print-title) {
+            position: absolute !important;
+            right: 0 !important;
+            top: 0 !important;
+            margin: 0 !important;
+            font-size: 12pt !important;
+            white-space: nowrap !important;
+            color: #000 !important;
+        }
+
+        /* Printable footer: small text on the left, repeated on each page */
+        #printArea .print-footer {
+            display: block !important;
+            position: fixed !important;
+            bottom: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            width: 100% !important;
+            padding: 2mm 0 0 0 !important;
+            text-align: left !important;
+            direction: ltr !important;
+            font-size: 8pt !important;
+            color: #333 !important;
+            background: #fff !important;
+            border-top: 1px solid #999 !important;
+        }
+
+        #printArea .print-footer .signature {
+            font-family: 'Brush Script MT', 'Segoe Script', cursive !important;
+            font-style: italic !important;
+            font-weight: bold !important;
+            font-size: 12pt !important;
+            color: #1f4e79 !important;
+        }
+
+        @@page {
+            size: auto; /* user chooses portrait or landscape */
+            margin: 10mm 8mm 12mm 8mm;
+        }
+
+        #printArea .table-container {
+            width: 100% !important;
+            max-width: 100% !important;
+            overflow: visible !important;
+        }
+
+        #printArea table#dataTable,
+        #printArea table {
+            width: 100% !important;
+            max-width: 100% !important;
+            border-collapse: collapse !important;
+            table-layout: auto !important; /* columns size to content: empty columns shrink, text columns get room */
+            font-size: 9pt !important;
+            line-height: 1.25 !important;
+            direction: rtl !important;
+            page-break-inside: auto !important;
+        }
+
+        #printArea thead {
+            display: table-header-group !important;
+        }
+
+        #printArea tfoot {
+            display: table-footer-group !important;
+        }
+
+        #printArea tr {
+            page-break-inside: avoid !important;
+            page-break-after: auto !important;
+        }
+
+        #printArea th,
+        #printArea td {
+            border: 1px solid #c9d1d9 !important; /* light borders for all report cells */
+            padding: 2px 4px !important;
+            word-break: keep-all !important; /* never split an Arabic word across lines */
+            overflow-wrap: normal !important;
+            white-space: normal !important;
+            text-align: right !important;
+            vertical-align: middle !important;
+            font-size: 9pt !important;
+        }
+
+        #printArea td.print-nowrap {
+            white-space: nowrap !important; /* keep numeric / code cells on one line */
+        }
+
+        #printArea th {
+            border: 3px ridge #aebdcc !important; /* raised header border in print */
+            font-weight: bold !important;
+            background: #fff !important;
+            color: #000 !important;
+            text-align: center !important;
+            vertical-align: middle !important;
+        }
     }
 </style>
 @{
@@ -115,9 +397,8 @@
         @if (dataTable != null && dataTable.Rows.Count > 0 && visibleColumns.Count > 0)
         {
             <div class="print-header">
-                <img src="/Images/pms-logo.png" height="60" />
-                <h2>شركة خدمات البترول البحرية</h2>
-                <h2>@ViewBag.ViewName</h2>
+                <img src="/Images/pms-logo-print.png" height="60" />
+                <h2 class="print-title" dir="rtl">برنامج متابعة الفواتير</h2>
                 @if (!string.IsNullOrEmpty(ViewBag.FilterDate))
                 {
                     <h2>@ViewBag.FilterDate</h2>
@@ -125,10 +406,18 @@
             </div>
             <table id="dataTable">
                 <thead>
-                    <tr>
+                    <tr class="excel-colnames">
                         @foreach (var col in visibleColumns.AsEnumerable().Reverse())
                         {
                             <th>@col.ColumnName</th>
+                        }
+                    </tr>
+                    <tr class="excel-filters">
+                        @foreach (var col in visibleColumns.AsEnumerable().Reverse())
+                        {
+                            <th>
+                                <input type="text" class="excel-filter" data-col="@col.ColumnName" placeholder="تصفية..." oninput="filterExcelTable()" autocomplete="off" />
+                            </th>
                         }
                     </tr>
                 </thead>
@@ -150,6 +439,7 @@
             <p>غير مسجل</p>
         }
     </div>
+    <div class="print-footer">Powered by <span class="signature">Eng. Hossam</span></div>
 </div>
 
 <div class="button-container" style="margin-bottom: 20px;">
@@ -168,12 +458,107 @@
             window.location.href = url;
         }
 
-        function printTable() {
-            window.print();
+        var _printAreaParent = null;
+        var _printAreaNext = null;
+
+        function movePrintAreaToBody() {
+            var area = document.getElementById('printArea');
+            if (!area || area.parentElement === document.body) return;
+            _printAreaParent = area.parentElement;
+            _printAreaNext = area.nextSibling;
+            document.body.appendChild(area);
+            document.body.classList.add('printing-report');
         }
+
+        function restorePrintArea() {
+            var area = document.getElementById('printArea');
+            if (!area || !_printAreaParent) return;
+            if (_printAreaNext && _printAreaNext.parentElement === _printAreaParent) {
+                _printAreaParent.insertBefore(area, _printAreaNext);
+            } else {
+                _printAreaParent.appendChild(area);
+            }
+            document.body.classList.remove('printing-report');
+            _printAreaParent = null;
+            _printAreaNext = null;
+        }
+
+        // Keep numeric / code cells on a single line in print (prevents split values like 22487.3- / 9)
+        function markPrintNoWrapCells() {
+            var cells = document.querySelectorAll('#printArea td');
+            for (var i = 0; i < cells.length; i++) {
+                var t = (cells[i].textContent || '').trim();
+                if (/^[+-]?[\d.,]+$/.test(t) || /^[A-Za-z0-9\-_\/]+$/.test(t)) {
+                    cells[i].classList.add('print-nowrap');
+                }
+            }
+        }
+
+        function printTable() {
+            markPrintNoWrapCells();
+            movePrintAreaToBody();
+            window.print();
+            // Fallback restore (afterprint also restores)
+            setTimeout(restorePrintArea, 1000);
+        }
+
+        window.addEventListener('beforeprint', function () { markPrintNoWrapCells(); movePrintAreaToBody(); });
+        window.addEventListener('afterprint', restorePrintArea);
 
         function cellText(cell) {
             return (cell.innerText || cell.textContent || '').trim();
+        }
+
+        // Client-side Excel-like column filters (screen only).
+        var _excelFilterTimer = null;
+        function filterExcelTable() {
+            if (_excelFilterTimer) clearTimeout(_excelFilterTimer);
+            _excelFilterTimer = setTimeout(runExcelFilter, 180);
+        }
+
+        function runExcelFilter() {
+            var table = document.getElementById('dataTable');
+            if (!table || !table.tBodies || !table.tBodies[0]) return;
+            var inputs = table.querySelectorAll('thead tr.excel-filters .excel-filter');
+            var filters = [];
+            var hasFilter = false;
+            for (var i = 0; i < inputs.length; i++) {
+                var f = (inputs[i].value || '').trim().toLocaleLowerCase();
+                filters.push(f);
+                if (f) hasFilter = true;
+            }
+            var rows = table.tBodies[0].rows;
+            var iRow = 0;
+            var chunk = 300; // process in chunks so the UI stays responsive on large reports
+            function step() {
+                var end = Math.min(iRow + chunk, rows.length);
+                for (; iRow < end; iRow++) {
+                    var tr = rows[iRow];
+                    if (!hasFilter) {
+                        if (tr.style.display === 'none') tr.style.display = '';
+                        continue;
+                    }
+                    // Cache lowercase cell text once per row to avoid repeated DOM reads
+                    var cache = tr._excelFilterCache;
+                    if (!cache) {
+                        cache = [];
+                        var cells = tr.cells;
+                        for (var c = 0; c < cells.length; c++) {
+                            cache.push((cells[c].textContent || '').toLocaleLowerCase());
+                        }
+                        tr._excelFilterCache = cache;
+                    }
+                    var show = true;
+                    for (var c2 = 0; c2 < filters.length && c2 < cache.length; c2++) {
+                        var fv = filters[c2];
+                        if (fv && cache[c2].indexOf(fv) === -1) { show = false; break; }
+                    }
+                    var next = show ? '' : 'none';
+                    if (tr.style.display !== next) tr.style.display = next;
+                }
+                if (iRow < rows.length) setTimeout(step, 0);
+            }
+            step();
         }
 
         // Convert a cell string to a JS number so Excel SUM() works, or null if not numeric.
@@ -192,7 +577,7 @@
             // strip all whitespace incl. NBSP / bidi marks
             s = s.replace(/[\s\u00A0\u200F\u200E\u202F]/g, '');
             // drop currency symbols / letters / anything not numeric punctuation
-            s = s.replace(/[^0-9\-+.,]/g, '');
+            s = s.replace(/[^0-9\-+.,\/]/g, '');
             // remove thousands grouping commas
             s = s.replace(/,/g, '');
             if (s === '' || !/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(s)) return null;
@@ -200,17 +585,78 @@
             return isFinite(n) ? n : null;
         }
 
+        // Arabic-Indic (٠-٩) and Extended Arabic-Indic (۰-۹) digits -> ASCII
+        function arabicDigitsToAscii(s) {
+            s = s.replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); });
+            s = s.replace(/[۰-۹]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
+            return s;
+        }
+
+        function buildExcelDate(y, mo, d, h, mi, se) {
+            var dt = new Date(Date.UTC(y, mo - 1, d, +(h || 0), +(mi || 0), +(se || 0)));
+            if (isNaN(dt.getTime())) return null;
+            // reject overflowed components (e.g. month 13 / day 32)
+            if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+            return dt;
+        }
+
+        // Convert a cell string to a real Excel date, or null if not a date.
+        // Recognizes ISO yyyy-mm-dd and dd/mm/yyyy (also dd-mm-yyyy, dd.mm.yyyy,
+        // MM/DD when day>12), optional time, Arabic-Indic digits, and bidi marks.
+        // Pure numbers (e.g. year "2024") are NOT treated as dates.
+        function toExcelDate(text) {
+            if (text === null || text === undefined) return null;
+            var s = arabicDigitsToAscii(String(text).trim());
+            if (s === '') return null;
+            s = s.replace(/[\u200F\u200E\u202F\u00A0]/g, ' ').replace(/\s+/g, ' ').trim();
+            // strip a leading apostrophe (Excel "stored as text") + surrounding quotes
+            s = s.replace(/^['"]+|['"]+$/g, '').trim();
+
+            // ISO yyyy-mm-dd (separators - / .) [time]
+            var m = s.match(/(\d{4})[-\/\.](\d{1,2})[-\/\.](\d{1,2})(?:[T ](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+            if (m) return buildExcelDate(+m[1], +m[2], +m[3], m[4], m[5], m[6]);
+
+            // ISO basic yyyyMMdd [time]
+            m = s.match(/(\d{4})(\d{2})(\d{2})(?:[T ](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+            if (m) return buildExcelDate(+m[1], +m[2], +m[3], m[4], m[5], m[6]);
+
+            // dd/mm/yyyy or mm/dd/yyyy (+ - . separators) [time]; prefer dd/mm, detect mm/dd when day>12
+            m = s.match(/(\d{1,2})[-\/\.](\d{1,2})[-\/\.](\d{4})(?:[T ](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+            if (m) {
+                var a = +m[1], b = +m[2], y = +m[3], day = a, mon = b;
+                if (a > 12 && b <= 12) { day = a; mon = b; }
+                else if (b > 12 && a <= 12) { day = b; mon = a; }
+                else { day = a; mon = b; } // Egyptian/Arabic default dd/mm
+                return buildExcelDate(y, mon, day, m[4], m[5], m[6]);
+            }
+
+            // "dd MMMM yyyy" (SQL FORMAT ... ar-EG): e.g. "05 يناير 2024" / "٠٥ يناير ٢٠٢٤"; optional weekday prefix
+            m = s.match(/(\d{1,2})\s+([\u0600-\u06FFa-zA-Z]+)\s+(\d{4})/);
+            if (m) {
+                var mon = MONTH_NAMES[m[2].toLowerCase()];
+                if (mon) return buildExcelDate(+m[3], mon, +m[1]);
+            }
+
+            return null;
+        }
+
+        // Arabic (ar-EG) + English month names -> month number
+        var MONTH_NAMES = {
+            'يناير': 1, 'فبراير': 2, 'مارس': 3, 'أبريل': 4, 'ابريل': 4, 'مايو': 5, 'يونيو': 6,
+            'يوليو': 7, 'أغسطس': 8, 'اغسطس': 8, 'سبتمبر': 9, 'أكتوبر': 10, 'اكتوبر': 10, 'نوفمبر': 11, 'ديسمبر': 12,
+            'january': 1, 'february': 2, 'march': 3, 'april': 4, 'may': 5, 'june': 6, 'july': 7, 'august': 8,
+            'september': 9, 'october': 10, 'november': 11, 'december': 12
+        };
+
         function exportExcel() {
             var table = document.getElementById("dataTable");
             if (!table || typeof XLSX === "undefined") return;
 
             var rows = [];
 
-            // Real column-name header (skip print-header rows, colspans, empty cells)
-            var headRow = null;
-            if (table.tHead && table.tHead.rows.length) {
-                headRow = table.tHead.rows[table.tHead.rows.length - 1];
-            }
+            // Export column names only (skip Excel letter/filter chrome rows)
+            var headRow = table.querySelector('thead tr.excel-colnames')
+                || (table.tHead && table.tHead.rows.length ? table.tHead.rows[table.tHead.rows.length - 1] : null);
             if (headRow) {
                 var header = [];
                 for (var h = 0; h < headRow.cells.length; h++) {
@@ -219,23 +665,39 @@
                 rows.push(header);
             }
 
-            // Data rows only (tbody); numeric cells become real numbers so SUM() works
+            // Data rows only (tbody); export visible rows; numeric/date cells keep real types
             var body = table.tBodies && table.tBodies[0];
             if (body) {
                 for (var r = 0; r < body.rows.length; r++) {
                     var tr = body.rows[r];
+                    if (tr.style.display === 'none') continue;
                     var rowData = [];
                     for (var c = 0; c < tr.cells.length; c++) {
                         var text = cellText(tr.cells[c]);
-                        var num = toNumber(text);
-                        rowData.push(num !== null ? num : text);
+                        var dt = toExcelDate(text);
+                        if (dt !== null) {
+                            rowData.push(dt); // real Excel date (not text / not a mangled number)
+                        } else {
+                            var num = toNumber(text);
+                            rowData.push(num !== null ? num : text);
+                        }
                     }
                     rows.push(rowData);
                 }
             }
 
             var workbook = XLSX.utils.book_new();
-            var worksheet = XLSX.utils.aoa_to_sheet(rows);
+            var worksheet = XLSX.utils.aoa_to_sheet(rows, { cellDates: true });
+            // ISO yyyy-mm-dd display format for real date cells
+            for (var key in worksheet) {
+                if (worksheet[key] && worksheet[key].t === 'd') worksheet[key].z = 'yyyy-mm-dd';
+            }
+            // AutoFilter on header row like a real Excel sheet
+            if (rows.length > 0 && rows[0].length > 0) {
+                var lastCol = XLSX.utils.encode_col(rows[0].length - 1);
+                var lastRow = rows.length; // 1-based in sheet; includes header
+                worksheet['!autofilter'] = { ref: 'A1:' + lastCol + lastRow };
+            }
             XLSX.utils.book_append_sheet(workbook, worksheet, "Sheet1");
             XLSX.writeFile(workbook, "table-data.xlsx");
         }
