@@ -20,16 +20,10 @@
         <label for="employee-name">يرجي ادخال اسم الموظف</label>
         <select id="employee-name" disabled>
             @{ var employees = (ViewBag.Employees ?? FollowInvoices.Models.EmployeeDirectory.CairoEmployees); }
-            @for (var j = 0; j < employees.Count; j++)
+            <option value="" selected></option>
+            @foreach (var employee in employees)
             {
-                if (j == 0)
-                {
-                    <option value="@employees[j]" selected>@employees[j]</option>
-                }
-                else
-                {
-                    <option value="@employees[j]">@employees[j]</option>
-                }
+                <option value="@employee">@employee</option>
             }
 </select>
     </div>
@@ -41,14 +35,15 @@
         <label for="exchange-case">اختر حالة الصرف</label>
         <div class="div-container">
             <select id="exchange-case" required>
+                <option value="" selected></option>
                 @{ var permittedArea = (ViewBag.PermittedArea as string ?? "all").ToLower(); }
                 @if (permittedArea == "alex")
                 {
-                    <option value="المراجعة" selected>المراجعة</option>
+                    <option value="المراجعة">المراجعة</option>
                 }
                 else
                 {
-                    <option value="تسويات" selected>تسويات</option>
+                    <option value="تسويات">تسويات</option>
                     <option value="المصرفية">المصرفية</option>
                     <option value="الحسابات">الحسابات</option>
                 }
@@ -172,25 +167,24 @@
             console.error(`Element with ID ${elementId} not found.`);
             return;
         }
-        console.log("set element value.....");
+
+        const textValue = (value ?? '').toString().trim();
+
         // Check if the element is a select dropdown
         if (element.tagName === 'SELECT') {
-            console.log(element.tagName);
-            console.log(element.id);
             // Loop through options and set the selected option
             for (let option of element.options) {
-                console.log(option);
-                console.log('='+option.value+'=>'+value+'=');
-                if (option.value === value.trim()) {
-                    
+                if (option.value === textValue) {
                     option.selected = true;
                     break;
                 }
             }
+            // Keep Select2 display in sync with the underlying select value
+            $(element).trigger('change');
         }
         // Check if the element is an input, textarea, or other input-like element
         else if (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA') {
-            element.value = value;
+            element.value = textValue;
         }
         // Handle other cases (e.g., div, span, etc.)
         else {
@@ -231,8 +225,9 @@
         document.querySelectorAll(".dropdown-content input[type='checkbox']").forEach(checkbox => {
             checkbox.addEventListener("change", function () {
                 let selected = Array.from(document.querySelectorAll(".dropdown-content input[type='checkbox']:checked"))
-                    .map(cb => cb.value)
-                    .join(", ");
+                    .map(cb => cb.value.trim())
+                    .filter(Boolean)
+                    .join(",");
                 document.getElementById("searchBox").value = selected;
             });
         });
@@ -249,11 +244,17 @@
     }
 
     function RedirectToFinalizeExchangeAction() {
-        let vendorName = getElementValue('vendor-dropdown');
-        let invoiceNumbers = document.getElementById('searchBox').value;
+        let vendorName = (getElementValue('vendor-dropdown') || '').trim();
+        let invoiceNumbers = [...new Set((document.getElementById('searchBox').value || '').split(',').map(v => v.trim()).filter(Boolean))].join(',');
         let exchangeCase = getElementValue('exchange-case');
         let finalizeExchangeDate = getElementValue('finalize-exchange-date');
         let invoiceExchangeValue = getElementValue('invoice-value');
+
+        if (!vendorName) { alert('يرجى اختيار المورد'); return; }
+        if (!invoiceNumbers) { alert('رقم الفاتورة غير موجود'); return; }
+        exchangeCase = (exchangeCase || '').trim();
+        if (!exchangeCase) { alert('يرجى اختيار حالة الصرف'); return; }
+        document.getElementById('searchBox').value = invoiceNumbers;
 
         let url = '@Url.Action("ExecuteFinalizeExchange", "Home")' +
             '?vendorName=' + encodeURIComponent(vendorName) +
@@ -274,17 +275,16 @@
             url: '/Home/GetAllVendors',
             type: 'GET',
             success: function (vendors) {
-                console.log('checkpoint');
                 let vendorDropdown = $("#vendor-dropdown");
-                console.log(vendorDropdown);
                 vendorDropdown.empty();  // Clear existing options
                 vendorDropdown.append('<option value="">اختر المورد</option>'); // Default option
 
-                vendors.forEach(vendor => {
+                [...new Set((vendors || []).map(v => (v ?? '').toString().trim()).filter(Boolean))].forEach(vendor => {
                     vendorDropdown.append(new Option(vendor, vendor));
-                    console.log(vendor);
                 });
-                console.log(vendorDropdown);
+                if (window.refreshSearchableDropdowns) {
+                    window.refreshSearchableDropdowns(document.getElementById('vendor-dropdown'));
+                }
             },
             error: function () {
                 console.error('Error fetching vendors.');
@@ -293,8 +293,13 @@
     }
 
     function updateInvoiceNumber() {
-        const vendorName = $("#vendor-dropdown").val();
+        const vendorName = ($("#vendor-dropdown").val() || '').trim();
         const dropdownContent = $("#dropdownContent");
+        const requestId = (window._finalizeVendorInvoiceRequestId = (window._finalizeVendorInvoiceRequestId || 0) + 1);
+
+        // Previous invoice choices belong to the old vendor, so clear them
+        $("#searchBox").val("");
+        dropdownContent.html("");
 
         if (vendorName) {
             $.ajax({
@@ -302,10 +307,15 @@
                 type: 'GET',
                 data: { vendorName: vendorName },
                 success: function (response) {
+                    if (requestId !== window._finalizeVendorInvoiceRequestId) return;
                     dropdownContent.html("");
 
-                    if (response.length > 1) {
-                        response.forEach(invoice => {
+                    const invoiceNumbers = Array.isArray(response)
+                        ? [...new Set(response.map(v => (v ?? '').toString().trim()).filter(Boolean))]
+                        : [];
+
+                    if (invoiceNumbers.length > 1) {
+                        invoiceNumbers.forEach(invoice => {
                             let div = $("<div>").addClass("checkbox-container");
                             let checkbox = $("<input>").attr({ type: "checkbox", value: invoice });
 
@@ -314,13 +324,14 @@
                         });
 
                         attachCheckboxListeners();
-                    } else if (response.length === 1) {
-                        $("#searchBox").val(response[0]);
+                    } else if (invoiceNumbers.length === 1) {
+                        $("#searchBox").val(invoiceNumbers[0]);
                     } else {
                         alert('لا يوجد فواتير تخص هذا المورد');
                     }
                 },
                 error: function () {
+                    if (requestId !== window._finalizeVendorInvoiceRequestId) return;
                     alert('حدث خطأ أثناء جلب الفواتير');
                 }
             });
@@ -328,33 +339,43 @@
     }
 
     function updateInvoiceData() {
-        const vendorName = getElementValue('vendor-dropdown');
-        const invoiceNumber = getElementValue('searchBox');
-        console.log(invoiceNumber);
-        if (invoiceNumber !== '') {
-            $.ajax({
-                url: '/Home/GetExchangeDataByVendorAndInvoice',
-                type: 'GET',
-                data: { vendorName: vendorName, invoiceNumber: invoiceNumber },
-                success: function (response) {
-                    const responseDetails = response.details;
-                    setElementValue('employee-name', responseDetails.employeeName);
-                    setElementValue('exchange-number', responseDetails.exchangeNumber);
-                    setElementValue('invoice-value', responseDetails.invoiceExchangeValue);
-                    setElementValue('currency', responseDetails.exchangeCurrency);
-                    setElementValue('back-to-requester', responseDetails.backToRequester);
-                    setElementValue('to-requester-date', responseDetails.toRequesterDate);
-                    setElementValue('exchange-case', responseDetails.finalizeExchangeCase);
-                    setElementValue('finalize-exchange-date', responseDetails.finalizeExchangeDate);
-                },
-                error: function (xhr, status, error) {
-                    console.error('Error fetching invoice data:', error);
-                    alert('Error fetching invoice data. Please try again.');
-                }
-            });
-        } else {
-            alert('رقم الفاتورة غير موجود');
+        const vendorName = (getElementValue('vendor-dropdown') || '').trim();
+        const rawInvoiceNumber = (getElementValue('searchBox') || '').trim();
+        const invoiceNumbers = [...new Set(rawInvoiceNumber.split(',').map(v => v.trim()).filter(Boolean))];
+        const invoiceNumber = invoiceNumbers.join(',');
+
+        if (!vendorName) {
+            alert('يرجى اختيار المورد أولاً');
+            return;
         }
+        if (!invoiceNumber) {
+            alert('رقم الفاتورة غير موجود');
+            return;
+        }
+        document.getElementById('searchBox').value = invoiceNumber;
+
+        $.ajax({
+            url: '/Home/GetExchangeDataByVendorAndInvoice',
+            type: 'GET',
+            data: { vendorName: vendorName, invoiceNumber: invoiceNumber },
+            success: function (response) {
+                const responseDetails = response?.details;
+                if (!response?.success || !responseDetails) {
+                    alert(response?.message || 'لم يتم العثور على الفاتورة لهذا المورد');
+                    return;
+                }
+                setElementValue('employee-name', responseDetails.employeeName);
+                setElementValue('exchange-number', responseDetails.exchangeNumber);
+                setElementValue('invoice-value', responseDetails.invoiceExchangeValue);
+                setElementValue('currency', responseDetails.exchangeCurrency);
+                setElementValue('exchange-case', responseDetails.finalizeExchangeCase);
+                setElementValue('finalize-exchange-date', responseDetails.finalizeExchangeDate);
+            },
+            error: function (xhr, status, error) {
+                console.error('Error fetching invoice data:', error);
+                alert('حدث خطأ أثناء الاستعلام عن الفاتورة. يرجى المحاولة مرة أخرى.');
+            }
+        });
     }
 
     document.getElementById('searchBox').addEventListener('keydown', function (event) {
@@ -364,7 +385,7 @@
     });
 
     function GetVendorNameByInvoiceNumber() {
-        const invoiceNumber = $("#searchBox").val();
+        const invoiceNumber = ($("#searchBox").val() || '').trim();
         // const vendorName = document.createElement('input');
         // vendorName.setAttribute('id', 'vendor-dropdown');
         // var VendorNameElement = document.getElementById("vendor-dropdown");
@@ -373,11 +394,15 @@
                 url: '/Home/GetVendorNameByInvoiceNumber',
                 type: 'GET',
                 data: { invoiceNumber: invoiceNumber },
-                success: function (response) {   
-                    console.log(response.details.vendorName);
+                success: function (response) {
+                    const vendorName = response?.details?.vendorName;
+                    if (!response?.success || !vendorName) {
+                        alert(response?.message || 'لم يتم العثور على المورد المسجل على هذه الفاتورة');
+                        return;
+                    }
                     // VendorNameElement.parentNode.replaceChild(vendorName, VendorNameElement);
                     // $("#vendor-dropdown").val(response.details.vendorName);
-                    setElementValue("vendor-dropdown", response.details.vendorName)
+                    setElementValue("vendor-dropdown", vendorName)
                 },
                 error: function () {
                     alert('حدث خطأ أثناء جلب المورد المسجل علي هذه الفاتورة');

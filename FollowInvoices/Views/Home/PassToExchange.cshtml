@@ -8,16 +8,10 @@
         <label>الموظف المسئول</label>
         <select id="employee-name" required>
             @{ var employees = (ViewBag.Employees ?? FollowInvoices.Models.EmployeeDirectory.CairoEmployees); }
-            @for (var j = 0; j < employees.Count; j++)
+            <option value="" selected></option>
+            @foreach (var employee in employees)
             {
-                if (j == 0)
-                {
-                    <option value="@employees[j]" selected>@employees[j]</option>
-                }
-                else
-                {
-                    <option value="@employees[j]">@employees[j]</option>
-                }
+                <option value="@employee">@employee</option>
             }
         </select>
     </div>
@@ -37,7 +31,8 @@
 
     function RedirectToExecutePassToExchangeAction() {
         var id = document.getElementById('id').value;
-        var employeeName = document.getElementById('employee-name').value;
+        var employeeName = (document.getElementById('employee-name').value || '').trim();
+        if (!employeeName) { alert('يرجى اختيار الموظف المسئول'); return; }
 
         var url = '@Url.Action("ExecutePassToExchange", "Home")' +
             '?id=' + encodeURIComponent(id) +

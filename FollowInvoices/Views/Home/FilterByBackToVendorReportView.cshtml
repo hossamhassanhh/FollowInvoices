@@ -17,58 +17,63 @@
 <script src="/js/jquery-3.7.1.min.js"></script>
 
 <script type="text/javascript">
-    function fetchAllVendors() {
-        var invoiceInput = document.getElementById('vendor-name');
-        var invoiceDropdown = document.createElement('select');
+    function openVendorDropdown(select) {
+        var $select = $(select || '#vendor-name');
+        if ($select.length !== 1) return;
+        if ($select.hasClass('select2-hidden-accessible')) {
+            $select.select2('open');
+        } else if (window.refreshSearchableDropdowns) {
+            window.refreshSearchableDropdowns($select[0]);
+            setTimeout(function () {
+                if ($select.hasClass('select2-hidden-accessible')) $select.select2('open');
+            }, 50);
+        }
+    }
+    function fetchAllVendors(openAfterLoad) {
+        var vendorInput = document.getElementById('vendor-name');
+        if (!vendorInput) return;
+        if (vendorInput.tagName === 'SELECT') { openVendorDropdown(vendorInput); return; }
 
-        // Perform AJAX call to fetch invoice numbers
         $.ajax({
-            url: '/Home/GetAllVendors', // Adjust as per your route
+            url: '/Home/GetAllVendors',
             type: 'GET',
             success: function (response) {
-                // Check the length of the response
-                if (response.length > 1) {
-                    invoiceDropdown.id = invoiceInput.id; // Preserve the ID for compatibility
+                const vendors = [...new Set((Array.isArray(response) ? response : []).map(v => (v ?? '').toString().trim()).filter(Boolean))];
+                const select = document.createElement('select');
+                select.id = 'vendor-name';
+                select.required = true;
 
-                    // Add a placeholder option
-                    const placeholderOption = document.createElement('option');
-                    placeholderOption.value = 'كل الموردين';
-                    placeholderOption.textContent = 'كل الموردين';
-                    placeholderOption.disabled = false;
-                    placeholderOption.selected = true;
-                    invoiceDropdown.appendChild(placeholderOption);
+                const placeholderOption = document.createElement('option');
+                placeholderOption.value = '';
+                placeholderOption.textContent = '';
+                placeholderOption.disabled = true;
+                placeholderOption.selected = true;
+                select.appendChild(placeholderOption);
 
-                    // Populate dropdown with invoice numbers
-                    response.forEach(invoice => {
-                        const option = document.createElement('option');
-                        option.value = invoice;
-                        option.textContent = invoice;
-                        invoiceDropdown.appendChild(option);
-                    });
+                const allVendorsOption = document.createElement('option');
+                allVendorsOption.value = 'كل الموردين';
+                allVendorsOption.textContent = 'كل الموردين';
+                select.appendChild(allVendorsOption);
 
-                } else if (response.length === 1) {
-                    invoiceDropdown = document.createElement('input');
-                    invoiceDropdown.type = 'text';
-                    invoiceDropdown.id = invoiceInput.id;
-                    // Set the single invoice number as the value of the input field
-                    invoiceDropdown.value = response[0];
-                } else {
-                    invoiceDropdown = document.createElement('input');
-                    invoiceDropdown.type = 'text';
-                    invoiceDropdown.id = invoiceInput.id;
-                    invoiceDropdown.value = '';
-                    // No invoice numbers found
-                    // console.error('No invoice numbers found for the given ISO number.');
+                vendors.forEach(vendor => {
+                    const option = document.createElement('option');
+                    option.value = vendor;
+                    option.textContent = vendor;
+                    select.appendChild(option);
+                });
+
+                vendorInput.parentNode.replaceChild(select, vendorInput);
+                if (window.refreshSearchableDropdowns) window.refreshSearchableDropdowns(select);
+                if (openAfterLoad !== false) {
+                    setTimeout(function () { openVendorDropdown(select); }, 80);
                 }
-                // Replace the original input with the dropdown
-                invoiceInput.parentNode.replaceChild(invoiceDropdown, invoiceInput);
             },
-            error: function (xhr, status, error) {
-                alert('Error fetching vendor names. Please try again.');
+            error: function () {
+                alert('حدث خطأ أثناء جلب الموردين. يرجى المحاولة مرة أخرى.');
             }
-        }
-        );
+        });
     }
+    $(document).ready(function () { fetchAllVendors(false); });
     function getElementValue(elementId) {
         const element = document.getElementById(elementId);
 
@@ -101,7 +106,8 @@
         window.location.href = url;
     }
     function FilterByBackToVendorReport() {
-        var id = getElementValue("vendor-name");
+        var id = (getElementValue("vendor-name") || '').trim();
+        if (!id) { alert('يرجى اختيار المورد من القائمة'); return; }
         var url = '@Url.Action("FilterByBackToVendorReport", "Home")' +
             '?id=' + encodeURIComponent(id);
 

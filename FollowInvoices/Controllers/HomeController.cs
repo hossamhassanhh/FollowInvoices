@@ -168,6 +168,34 @@ namespace FollowInvoices.Controllers
             return area == "الرئيسي" ? 100 : 1100;
         }
 
+        // Reports are ordered by ISO number descending by default (the
+        // results screen offers an asc/desc toggle). Any existing ordering
+        // (e.g. by exchange number or invoice date) becomes secondary.
+        private static string OrderReportByIsoNumber(string sql)
+        {
+            if (string.IsNullOrWhiteSpace(sql)
+                || sql.IndexOf("IsoNumber AS", StringComparison.OrdinalIgnoreCase) < 0
+                || sql.IndexOf("InvoiceDetails", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                return sql;
+            }
+
+            int orderIndex = sql.IndexOf("ORDER BY", StringComparison.OrdinalIgnoreCase);
+            if (orderIndex >= 0)
+            {
+                string tail = sql.Substring(orderIndex);
+                if (tail.IndexOf("IsoNumber", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return sql;
+                }
+                int byIndex = tail.IndexOf("BY", StringComparison.OrdinalIgnoreCase);
+                string existingOrder = byIndex >= 0 ? tail.Substring(byIndex + 2).Trim() : string.Empty;
+                return sql.Substring(0, orderIndex) + "ORDER BY IsoNumber DESC, " + existingOrder;
+            }
+
+            return sql.TrimEnd() + " ORDER BY IsoNumber DESC";
+        }
+
         // Adds the Cairo receipt fields for Alexandria exchange requests when missing.
         private static void EnsureCairoExchangeColumns(SqlConnection connection)
         {
@@ -387,6 +415,7 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
         public IActionResult Create()
         {
             ViewBag.ViewName = "Create";
+            ViewBag.CanEditInvoice = IsAdmin();
             if (!CheckPermission().Contains("Create"))
             {
                 ViewBag.ErrorMessage = "ليس لديك صلاحية لاضافة فاتورة جديدة";
@@ -433,6 +462,7 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
         public IActionResult CreateOnSameIso()
         {
             ViewBag.ViewName = "CreateOnSameIso";
+            ViewBag.CanEditInvoice = IsAdmin();
             DateTime currentDateOnly = DateTime.Now.Date;
             ViewBag.IsoDate = currentDateOnly.ToString("yyyy-MM-dd");
 
@@ -527,6 +557,26 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                             ViewBag.NextIsoNumber = nextIsoNumber;
                             isoNumber = nextIsoNumber.ToString();
                         }
+                    }
+                }
+
+                if (!long.TryParse((isoNumber ?? string.Empty).Trim(), out long parsedIsoNumber))
+                {
+                    ViewBag.ErrorMessage = "يرجى التأكد من ادخال رقم الايزو بطريقة صحيحة";
+                    return View("Failed");
+                }
+
+                // Block re-creating the same invoice under the same ISO.
+                string duplicateCheckQuery = @"SELECT COUNT(*) FROM InvoiceDetails WHERE IsoNumber = @IsoNumber AND LTRIM(RTRIM(InvoiceNumber)) = @InvoiceNumber";
+                using (SqlCommand duplicateCommand = new SqlCommand(duplicateCheckQuery, connection))
+                {
+                    duplicateCommand.Parameters.AddWithValue("@IsoNumber", parsedIsoNumber);
+                    duplicateCommand.Parameters.AddWithValue("@InvoiceNumber", (invoiceNumber ?? string.Empty).Trim());
+                    int existingCount = Convert.ToInt32(duplicateCommand.ExecuteScalar());
+                    if (existingCount > 0)
+                    {
+                        ViewBag.ErrorMessage = "رقم الفاتورة موجود مسبقاً لهذا الايزو";
+                        return View("Failed");
                     }
                 }
                 
@@ -637,7 +687,7 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
             using (SqlConnection permissionConnection = new SqlConnection(_connectionString))
             {
                 permissionConnection.Open();
-                string currentAreaQuery = "SELECT Area FROM InvoiceDetails WHERE IsoNumber = @IsoNumber AND InvoiceNumber = @InvoiceNumber";
+                string currentAreaQuery = "SELECT Area FROM InvoiceDetails WHERE LTRIM(RTRIM(IsoNumber)) = @IsoNumber AND LTRIM(RTRIM(InvoiceNumber)) = @InvoiceNumber";
                 using (SqlCommand currentAreaCommand = new SqlCommand(currentAreaQuery, permissionConnection))
                 {
                     currentAreaCommand.Parameters.AddWithValue("@IsoNumber", isoNumber ?? (object)DBNull.Value);
@@ -663,7 +713,7 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                 connection.Open();
                 string insertQueryIntoInvoiceDetails = @"Update InvoiceDetails set PONumber=@PONumber, InvoiceValue1=@InvoiceValue1, InvoiceValue2=@InvoiceValue2, 
                 Currency1=@Currency1, Currency2=@Currency2, InvoiceDate=@InvoiceDate, InvoiceReceiptDate=@InvoiceReceiptDate, Requester=@Requester,
-                VendorName=@VendorName, SendToRequesterDate = @SendToRequesterDate, SendToVendorDate = @SendToVendorDate, Area = @Area , InvoiceEntree = @InvoiceEntree where IsoNumber=@IsoNumber and InvoiceNumber = @InvoiceNumber;";
+                VendorName=@VendorName, SendToRequesterDate = @SendToRequesterDate, SendToVendorDate = @SendToVendorDate, Area = @Area , InvoiceEntree = @InvoiceEntree where LTRIM(RTRIM(IsoNumber))=@IsoNumber and LTRIM(RTRIM(InvoiceNumber)) = @InvoiceNumber;";
                 using (SqlCommand command = new SqlCommand(insertQueryIntoInvoiceDetails, connection))
                 {
                     command.Parameters.AddWithValue("@UserName", userName);
@@ -762,17 +812,27 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                         exchangeNumber = GetNextExchangeNumber(connection, exchangeNumberArea).ToString();
                     }
                     ViewBag.NextExchangeNumber = exchangeNumber;
-                    var lst_InvoiceNumber = invoiceNumbers.Split(',');
+                    var lst_InvoiceNumber = (invoiceNumbers ?? string.Empty)
+                        .Split(',')
+                        .Select(n => n.Trim())
+                        .Where(n => !string.IsNullOrWhiteSpace(n))
+                        .ToList();
+                    if (lst_InvoiceNumber.Count == 0)
+                    {
+                        ViewBag.ErrorMessage = "يجب اختيار فاتورة واحدة على الأقل";
+                        return View("Failed");
+                    }
+                    string trimmedVendorName = (vendorName ?? string.Empty).Trim();
                     #region InvoiceDetails                
                     foreach (var _invoiceNumber in lst_InvoiceNumber)
                     {
-                        string getId = @"SELECT * FROM InvoiceDetails WHERE VendorName = @VendorName and InvoiceNumber = @InvoiceNumber";
+                        string getId = @"SELECT * FROM InvoiceDetails WHERE LTRIM(RTRIM(VendorName)) = @VendorName and LTRIM(RTRIM(InvoiceNumber)) = @InvoiceNumber";
 
                         // Check if the InvoiceDetails includes the invoice number 
                         using (SqlCommand command = new SqlCommand(getId, connection))
                         {
                             // Add parameters to the command
-                            command.Parameters.AddWithValue("@VendorName", vendorName);
+                            command.Parameters.AddWithValue("@VendorName", trimmedVendorName);
                             command.Parameters.AddWithValue("@InvoiceNumber", _invoiceNumber.Trim());
                             // Execute the command and retrieve data
                             using (SqlDataAdapter adapter = new SqlDataAdapter(command))
@@ -819,13 +879,13 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                         string insertQuery = @"UPDATE InvoiceDetails SET EmployeeName = @EmployeeName , ExchangeNumber = @ExchangeNumber , 
                                      ExchangeCase = @ExchangeCase, InvoiceExchangeValue = @InvoiceExchangeValue, ExchangeCurrency = @ExchangeCurrency
                                     , BackToRequester = @BackToRequester, ToRequesterDate = @ToRequesterDate" + cairoColumns + @"
-                                    WHERE VendorName = @VendorName and InvoiceNumber = @InvoiceNumber";
+                                    WHERE LTRIM(RTRIM(VendorName)) = @VendorName and LTRIM(RTRIM(InvoiceNumber)) = @InvoiceNumber";
 
                         // Execute the update query using a parameterized SqlCommand
                         using (SqlCommand command = new SqlCommand(insertQuery, connection))
                         {
                             // Add parameters to the command
-                            command.Parameters.AddWithValue("@VendorName", vendorName);
+                            command.Parameters.AddWithValue("@VendorName", trimmedVendorName);
                             command.Parameters.AddWithValue("@InvoiceNumber", _invoiceNumber.Trim());
                             command.Parameters.AddWithValue("@EmployeeName", DbValue(employeeName));
                             command.Parameters.AddWithValue("@ExchangeNumber", DbValue(exchangeNumber));
@@ -886,17 +946,27 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                         ViewBag.ErrorMessage = "حالة الصرف المراجعة متاحة فقط لمستخدمي الاسكندرية";
                         return View("Failed");
                     }
-                    var lst_InvoiceNumber = invoiceNumbers.Split(',');
+                    var lst_InvoiceNumber = (invoiceNumbers ?? string.Empty)
+                        .Split(',')
+                        .Select(n => n.Trim())
+                        .Where(n => !string.IsNullOrWhiteSpace(n))
+                        .ToList();
+                    if (lst_InvoiceNumber.Count == 0)
+                    {
+                        ViewBag.ErrorMessage = "يجب اختيار فاتورة واحدة على الأقل";
+                        return View("Failed");
+                    }
+                    string trimmedVendorName = (vendorName ?? string.Empty).Trim();
                     #region InvoiceDetails                
                     foreach (var _invoiceNumber in lst_InvoiceNumber)
                     {
-                        string getId = @"SELECT * FROM InvoiceDetails WHERE VendorName = @VendorName and InvoiceNumber = @InvoiceNumber";
+                        string getId = @"SELECT * FROM InvoiceDetails WHERE LTRIM(RTRIM(VendorName)) = @VendorName and LTRIM(RTRIM(InvoiceNumber)) = @InvoiceNumber";
 
                         // Check if the InvoiceDetails includes the invoice number 
                         using (SqlCommand command = new SqlCommand(getId, connection))
                         {
                             // Add parameters to the command
-                            command.Parameters.AddWithValue("@VendorName", vendorName);
+                            command.Parameters.AddWithValue("@VendorName", trimmedVendorName);
                             command.Parameters.AddWithValue("@InvoiceNumber", _invoiceNumber.Trim());
 
                             // Execute the command and retrieve data
@@ -926,13 +996,13 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                             }
                         }
                         // Create the update query with parameters to prevent SQL injection
-                        string insertQuery = @"UPDATE InvoiceDetails SET FinalizeExchangeCase = @ExchangeCase, FinalizeExchangeDate = @FinalizeExchangeDate, InvoiceExchangeValue = @InvoiceExchangeValue WHERE VendorName = @VendorName and InvoiceNumber = @InvoiceNumber";
+                        string insertQuery = @"UPDATE InvoiceDetails SET FinalizeExchangeCase = @ExchangeCase, FinalizeExchangeDate = @FinalizeExchangeDate, InvoiceExchangeValue = @InvoiceExchangeValue WHERE LTRIM(RTRIM(VendorName)) = @VendorName and LTRIM(RTRIM(InvoiceNumber)) = @InvoiceNumber";
 
                         // Execute the update query using a parameterized SqlCommand
                         using (SqlCommand command = new SqlCommand(insertQuery, connection))
                         {
                             // Add parameters to the command
-                            command.Parameters.AddWithValue("@VendorName", vendorName);
+                            command.Parameters.AddWithValue("@VendorName", trimmedVendorName);
                             command.Parameters.AddWithValue("@InvoiceNumber", _invoiceNumber.Trim());
                             command.Parameters.AddWithValue("@ExchangeCase", DbValue(exchangeCase));
                             command.Parameters.AddWithValue("@FinalizeExchangeDate", DbValue(finalizeExchangeDate));
@@ -950,20 +1020,6 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                 ViewBag.ErrorMessage = "حدث خطأ فى ادخال البيانات";
                 return View("Failed");
             }            
-        }
-        public IActionResult Edit()
-        {
-            if (!IsAdmin())
-            {
-                ViewBag.ErrorMessage = "ليس لديك صلاحية لتعديل الفاتورة";
-                return View("Failed");
-            }
-            string permittedArea = CheckPermittedArea();
-            ViewBag.AreaOptions = permittedArea == "alex"
-                ? new List<string> { "المعدية" }
-                : new List<string> { "الرئيسي", "المعدية" };
-            ViewBag.Employees = EmployeeDirectory.EmployeesForArea(permittedArea);
-            return View();
         }
         //[HttpGet]
         //public IActionResult ExecuteEdit(string id, string invoiceStatus, string invoiceSapStatus)
@@ -1144,7 +1200,7 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                 {
                     connection.Open();
                     // Execute your SQL query using the connection
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
                         command.Parameters.AddWithValue("@Code", id);
@@ -1214,7 +1270,7 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                 {
                     connection.Open();
                     // Execute your SQL query using the connection
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
                         command.Parameters.AddWithValue("@Code", id);
@@ -1283,7 +1339,7 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                 {
                     connection.Open();
                     // Execute your SQL query using the connection
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
                         command.Parameters.AddWithValue("@Code", id);
@@ -1352,7 +1408,7 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                 {
                     connection.Open();
                     // Execute your SQL query using the connection
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
                         command.Parameters.AddWithValue("@Code", id);
@@ -1418,7 +1474,7 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                     connection.Open();
 
                     // Execute your SQL query using the connection
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Execute the command and retrieve data
                         using (SqlDataAdapter adapter = new SqlDataAdapter(command))
@@ -1467,20 +1523,21 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
         public IActionResult FilterByExchangeCaseWithDateReport(string id)
         {
             ViewBag.ViewName = "استعلام بحالة طلب الصرف";
+            id = (id ?? string.Empty).Trim();
             try
             {
                 ViewBag.Code = id;
                 // Connection string
 
                 // SQL query with parameterized query
-                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو'\r\nFROM \r\n    InvoiceDetails where ExchangeCase = @Code";
+                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو'\r\nFROM \r\n    InvoiceDetails where LTRIM(RTRIM(ExchangeCase)) = @Code";
                 //string sqlQuery = "SELECT \r\n    one.EmployeeName As 'اسم الموظف',\r\n FORMAT(two.Dat, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n    two.InvoiceStatus AS 'حالة القاتورة',\r\n    one.Requester AS 'الجهه الطالبة',\r\n    FORMAT(one.Dat, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستحقاق', \r\n    one.SapStatus AS 'حالة الفاتورة على ساب', \r\n    one.Currency AS 'العملة', \r\n    one.Valu AS 'قيمة الفاتورة', \r\n    one.VendorName AS 'اسم المورد', \r\n    one.VendorCode AS 'كود المورد',\r\n    one.Contrac AS 'وصف العقد', \r\n    one.Descriptio AS 'وصف الفاتورة', \r\n    one.InvoiceNumber AS 'رقم الفاتورة', \r\n    one.IsoDate AS 'تاريخ الايزو', \r\n    one.IsoNumber AS 'رقم الايزو', \r\n    one.Id AS 'رقم استعلام ساب'\r\nFROM \r\n    InvoiceDetails AS one \r\nJOIN \r\n    [dbo].[History] AS two ON one.InvoiceNumber = two.Id \r\nWHERE \r\n    one.Id = @Code";
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
                     connection.Open();
                     // Execute your SQL query using the connection
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
                         command.Parameters.AddWithValue("@Code", id);
@@ -1558,7 +1615,7 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                         }
                     }
                     // Execute your SQL query using the connection
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
                         command.Parameters.AddWithValue("@Code", id);
@@ -1638,7 +1695,7 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                     }
 
                     // Execute your SQL query using the connection
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
                         command.Parameters.AddWithValue("@Code", id);
@@ -1704,7 +1761,7 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                     connection.Open();
 
                     // Execute your SQL query using the connection
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
                         command.Parameters.AddWithValue("@Code", id);
@@ -1769,7 +1826,7 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                     connection.Open();
 
                     // Execute your SQL query using the connection
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
                         command.Parameters.AddWithValue("@Code", id);
@@ -1834,7 +1891,7 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                     connection.Open();
 
                     // Execute your SQL query using the connection
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
                         command.Parameters.AddWithValue("@Code", id);
@@ -1899,7 +1956,7 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                     connection.Open();
 
                     // Execute your SQL query using the connection
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
                         command.Parameters.AddWithValue("@Code", id);
@@ -1976,7 +2033,7 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                     connection.Open();
 
                     // Execute your SQL query using the connection
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
                         command.Parameters.AddWithValue("@Code", id);
@@ -2047,7 +2104,7 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                     connection.Open();
 
                     // Execute your SQL query using the connection
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
                         command.Parameters.AddWithValue("@Code", id);
@@ -2142,7 +2199,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
                     connection.Open();
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         command.Parameters.AddWithValue("@Days", days);
                         using (SqlDataAdapter adapter = new SqlDataAdapter(command))
@@ -2202,7 +2259,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                     connection.Open();
 
                     // Execute your SQL query using the connection
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
                         command.Parameters.AddWithValue("@Code", id);
@@ -2272,7 +2329,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                     connection.Open();
 
                     // Execute your SQL query using the connection
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
                         command.Parameters.AddWithValue("@VendorName", id);
@@ -2335,7 +2392,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                     connection.Open();
 
                     // Execute your SQL query using the connection
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
 
@@ -2399,7 +2456,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                     connection.Open();
 
                     // Execute your SQL query using the connection
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
                         command.Parameters.AddWithValue("@Code", id);
@@ -2465,7 +2522,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                     connection.Open();
 
                     // Execute your SQL query using the connection
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
                         command.Parameters.AddWithValue("@Code", id);
@@ -2532,7 +2589,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                     connection.Open();
 
                     // Execute your SQL query using the connection
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
                         command.Parameters.AddWithValue("@Code", id);
@@ -2665,14 +2722,19 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         connection.Open();
                         using (SqlDataReader reader = command.ExecuteReader())
                         {
                             while (reader.Read())
                             {
-                                invoiceNumbers.Add(reader["VendorName"].ToString());
+                                if (reader["VendorName"] is DBNull) continue;
+                                var vendorName = reader["VendorName"].ToString().Trim();
+                                if (!string.IsNullOrWhiteSpace(vendorName))
+                                {
+                                    invoiceNumbers.Add(vendorName);
+                                }
                             }
                         }
                     }
@@ -2699,7 +2761,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                 {
                     connection.Open();
 
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add the parameter to the command
                         command.Parameters.AddWithValue("@Code", vendorCode);
@@ -2731,22 +2793,31 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
             {
                 if (string.IsNullOrEmpty(isoNumber))
                     return BadRequest("ISO number is required");
-                string sqlQuery = "SELECT InvoiceNumber FROM InvoiceDetails WHERE IsoNumber = @Code";
+                string sqlQuery = @"SELECT DISTINCT LTRIM(RTRIM(InvoiceNumber)) AS InvoiceNumber
+                                    FROM InvoiceDetails
+                                    WHERE LTRIM(RTRIM(IsoNumber)) = @Code
+                                      AND InvoiceNumber IS NOT NULL
+                                      AND LTRIM(RTRIM(InvoiceNumber)) <> ''
+                                    ORDER BY InvoiceNumber";
 
                 var invoiceNumbers = new List<string>();
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
-                    using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                    using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
-                        command.Parameters.AddWithValue("@Code", isoNumber);
+                        command.Parameters.AddWithValue("@Code", isoNumber.Trim());
 
                         connection.Open();
                         using (SqlDataReader reader = command.ExecuteReader())
                         {
                             while (reader.Read())
                             {
-                                invoiceNumbers.Add(reader["InvoiceNumber"].ToString());
+                                var invoiceNumber = reader["InvoiceNumber"]?.ToString()?.Trim();
+                                if (!string.IsNullOrWhiteSpace(invoiceNumber))
+                                {
+                                    invoiceNumbers.Add(invoiceNumber);
+                                }
                             }
                         }
                     }
@@ -2762,21 +2833,63 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
 
         }
         [HttpGet]
+        public JsonResult GetVendorByIsoNumber(string isoNumber)
+        {
+            if (string.IsNullOrWhiteSpace(isoNumber) || !long.TryParse(isoNumber.Trim(), out long parsedIsoNumber))
+            {
+                return Json(new { success = false, message = "Invalid ISO number." });
+            }
+
+            try
+            {
+                using (SqlConnection connection = new SqlConnection(_connectionString))
+                {
+                    connection.Open();
+                    string query = "SELECT TOP 1 VendorName FROM InvoiceDetails WHERE IsoNumber = @IsoNumber AND VendorName IS NOT NULL AND LTRIM(RTRIM(VendorName)) <> ''";
+                    using (SqlCommand command = new SqlCommand(query, connection))
+                    {
+                        command.Parameters.AddWithValue("@IsoNumber", parsedIsoNumber);
+                        using (SqlDataReader reader = command.ExecuteReader())
+                        {
+                            if (reader.Read())
+                            {
+                                var vendorName = reader["VendorName"]?.ToString()?.Trim();
+                                if (!string.IsNullOrWhiteSpace(vendorName))
+                                {
+                                    return Json(new { success = true, details = new { vendorName } });
+                                }
+                            }
+                        }
+                    }
+                }
+                return Json(new { success = false, message = "Vendor not found for this ISO number." });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = "An error occurred while fetching vendor data.", error = ex.Message });
+            }
+        }
+        [HttpGet]
         public IActionResult GetInvoiceNumbersByVendor(string VendorName)
         {
             if (string.IsNullOrEmpty(VendorName))
                 return BadRequest("Vendor name is required");
 
             
-            string sqlQuery = "SELECT InvoiceNumber FROM InvoiceDetails WHERE VendorName = @Code";
+            string sqlQuery = @"SELECT DISTINCT LTRIM(RTRIM(InvoiceNumber)) AS InvoiceNumber
+                                FROM InvoiceDetails
+                                WHERE LTRIM(RTRIM(VendorName)) = @Code
+                                  AND InvoiceNumber IS NOT NULL
+                                  AND LTRIM(RTRIM(InvoiceNumber)) <> ''
+                                ORDER BY InvoiceNumber";
 
             var invoiceNumbers = new List<string>();
 
             using (SqlConnection connection = new SqlConnection(_connectionString))
             {
-                using (SqlCommand command = new SqlCommand(sqlQuery, connection))
+                using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                 {
-                    command.Parameters.AddWithValue("@Code", VendorName);
+                    command.Parameters.AddWithValue("@Code", VendorName.Trim());
 
                     try
                     {
@@ -2785,7 +2898,11 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                         {
                             while (reader.Read())
                             {
-                                invoiceNumbers.Add(reader["InvoiceNumber"].ToString());
+                                var invoiceNumber = reader["InvoiceNumber"]?.ToString()?.Trim();
+                                if (!string.IsNullOrWhiteSpace(invoiceNumber))
+                                {
+                                    invoiceNumbers.Add(invoiceNumber);
+                                }
                             }
                         }
                     }
@@ -2803,10 +2920,13 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
         public JsonResult GetInvoiceData(string isoNumber, string invoiceNumber)
         {
             ViewBag.Flag = "Proccessing function GetInvoiceData...";
-            if (string.IsNullOrEmpty(invoiceNumber))
+            if (string.IsNullOrWhiteSpace(invoiceNumber))
             {
                 return Json(new { success = false, message = "Invoice number is required." });
             }
+
+            string trimmedIsoNumber = (isoNumber ?? string.Empty).Trim();
+            string trimmedInvoiceNumber = invoiceNumber.Trim();
 
             try
             {
@@ -2817,13 +2937,13 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                     string query = "SELECT PONumber, InvoiceValue1, Currency1, InvoiceValue2, Currency2" +
                         ", VendorName , InvoiceDate, InvoiceReceiptDate, Requester, SendToRequesterDate" +
                         ", SendToVendorDate, IsoDate, Area " +
-                        "FROM InvoiceDetails WHERE IsoNumber = @IsoNumber and InvoiceNumber = @InvoiceNumber";
+                        "FROM InvoiceDetails WHERE LTRIM(RTRIM(IsoNumber)) = @IsoNumber and LTRIM(RTRIM(InvoiceNumber)) = @InvoiceNumber";
 
                     using (SqlCommand command = new SqlCommand(query, connection))
                     {
                         // Use parameterized query to prevent SQL injection
-                        command.Parameters.AddWithValue("@IsoNumber", isoNumber);
-                        command.Parameters.AddWithValue("@InvoiceNumber", invoiceNumber);
+                        command.Parameters.AddWithValue("@IsoNumber", trimmedIsoNumber);
+                        command.Parameters.AddWithValue("@InvoiceNumber", trimmedInvoiceNumber);
 
                         using (SqlDataReader reader = command.ExecuteReader())
                         {
@@ -2872,11 +2992,20 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
         [HttpGet]
         public JsonResult GetInvoiceDataByVendorAndInvoice(string vendorName, string invoiceNumber)
         {
-            if (string.IsNullOrEmpty(invoiceNumber))
+            if (string.IsNullOrWhiteSpace(invoiceNumber))
             {
                 return Json(new { success = false, message = "Invoice number is required." });
             }
-            string _invoiceNumber = invoiceNumber.Split(',')[0];
+            var invoiceNumbers = invoiceNumber.Split(',')
+                .Select(n => n.Trim())
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .ToList();
+            if (invoiceNumbers.Count == 0)
+            {
+                return Json(new { success = false, message = "Invoice number is required." });
+            }
+            string _invoiceNumber = invoiceNumbers[0];
+            string _vendorName = (vendorName ?? string.Empty).Trim();
             try
             {
                 using (SqlConnection connection = new SqlConnection(_connectionString))
@@ -2884,12 +3013,12 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                     connection.Open();
                     EnsureCairoExchangeColumns(connection);
                     var invoiceData = new Invoicedata();
-                    string query = "SELECT EmployeeName, ExchangeCurrency, BackToRequester, ToRequesterDate, Area, InvoiceEntree, ExchangeCase, ExchangeNumber, CairoEmployeeName, CairoReceiptDate FROM InvoiceDetails WHERE VendorName = @VendorName and InvoiceNumber = @InvoiceNumber";
+                    string query = "SELECT EmployeeName, ExchangeCurrency, BackToRequester, ToRequesterDate, Area, InvoiceEntree, ExchangeCase, ExchangeNumber, CairoEmployeeName, CairoReceiptDate FROM InvoiceDetails WHERE LTRIM(RTRIM(VendorName)) = @VendorName and LTRIM(RTRIM(InvoiceNumber)) = @InvoiceNumber";
                     
                     using (SqlCommand command = new SqlCommand(query, connection))
                     {
                         // Use parameterized query to prevent SQL injection
-                        command.Parameters.AddWithValue("@VendorName", vendorName);
+                        command.Parameters.AddWithValue("@VendorName", _vendorName);
                         command.Parameters.AddWithValue("@InvoiceNumber", _invoiceNumber);
 
                         using (SqlDataReader reader = command.ExecuteReader())
@@ -2914,7 +3043,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                             }
                             else
                             {
-                                return Json(new { success = false, message = "Invoice not found." });
+                                return Json(new { success = false, message = "الفاتورة غير موجودة لهذا المورد." });
                             }
                         }
                     }
@@ -2925,16 +3054,15 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                             : (CheckPermittedArea() == "alex" ? "المعدية" : "الرئيسي");
                         invoiceData.exchangeNumber = GetNextExchangeNumber(connection, numberArea).ToString();
                     }
-                    var invoiceNumbers = invoiceNumber.Split(',');
                     invoiceData.invoiceExchangeValue = 0;
                     foreach (var __invoiceNumber in invoiceNumbers)
                     {
-                        string QueryToGetSumOfInvoicesExchangeValues = "SELECT InvoiceValue1, Currency1, InvoiceExchangeValue FROM InvoiceDetails WHERE VendorName = @VendorName and InvoiceNumber = @InvoiceNumber";
+                        string QueryToGetSumOfInvoicesExchangeValues = "SELECT InvoiceValue1, Currency1, InvoiceExchangeValue FROM InvoiceDetails WHERE LTRIM(RTRIM(VendorName)) = @VendorName and LTRIM(RTRIM(InvoiceNumber)) = @InvoiceNumber";
                         
                         using (SqlCommand command = new SqlCommand(QueryToGetSumOfInvoicesExchangeValues, connection))
                         {
                             // Use parameterized query to prevent SQL injection
-                            command.Parameters.AddWithValue("@VendorName", vendorName);
+                            command.Parameters.AddWithValue("@VendorName", _vendorName);
                             command.Parameters.AddWithValue("@InvoiceNumber", __invoiceNumber);
 
                             using (SqlDataReader reader = command.ExecuteReader())
@@ -2957,7 +3085,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                                 }
                                 else
                                 {
-                                    return Json(new { success = false, message = "Invoice not found." });
+                                    return Json(new { success = false, message = $"الفاتورة {__invoiceNumber} غير موجودة لهذا المورد." });
                                 }
                             }
                         }
@@ -2973,23 +3101,32 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
         [HttpGet]
         public JsonResult GetExchangeDataByVendorAndInvoice(string vendorName, string invoiceNumber)
         {
-            if (string.IsNullOrEmpty(invoiceNumber))
+            if (string.IsNullOrWhiteSpace(invoiceNumber))
             {
                 return Json(new { success = false, message = "Invoice number is required." });
             }
-            string _invoiceNumber = invoiceNumber.Split(',')[0];
+            var invoiceNumbers = invoiceNumber.Split(',')
+                .Select(n => n.Trim())
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .ToList();
+            if (invoiceNumbers.Count == 0)
+            {
+                return Json(new { success = false, message = "Invoice number is required." });
+            }
+            string _invoiceNumber = invoiceNumbers[0];
+            string _vendorName = (vendorName ?? string.Empty).Trim();
             try
             {
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
                     connection.Open();
                     var invoiceData = new Invoicedata();
-                    string query = "SELECT EmployeeName, ExchangeNumber, ExchangeCurrency, BackToRequester, ToRequesterDate, Area, InvoiceEntree, FinalizeExchangeCase, FinalizeExchangeDate FROM InvoiceDetails WHERE VendorName = @VendorName and InvoiceNumber = @InvoiceNumber";
+                    string query = "SELECT EmployeeName, ExchangeNumber, ExchangeCurrency, BackToRequester, ToRequesterDate, Area, InvoiceEntree, FinalizeExchangeCase, FinalizeExchangeDate FROM InvoiceDetails WHERE LTRIM(RTRIM(VendorName)) = @VendorName and LTRIM(RTRIM(InvoiceNumber)) = @InvoiceNumber";
 
                     using (SqlCommand command = new SqlCommand(query, connection))
                     {
                         // Use parameterized query to prevent SQL injection
-                        command.Parameters.AddWithValue("@VendorName", vendorName);
+                        command.Parameters.AddWithValue("@VendorName", _vendorName);
                         command.Parameters.AddWithValue("@InvoiceNumber", _invoiceNumber);
 
                         using (SqlDataReader reader = command.ExecuteReader())
@@ -3016,20 +3153,19 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                             }
                             else
                             {
-                                return Json(new { success = false, message = "Invoice not found." });
+                                return Json(new { success = false, message = "الفاتورة غير موجودة لهذا المورد." });
                             }
                         }
                     }
-                    var invoiceNumbers = invoiceNumber.Split(',');
                     invoiceData.invoiceExchangeValue = 0;
                     foreach (var __invoiceNumber in invoiceNumbers)
                     {
-                        string QueryToGetSumOfInvoicesExchangeValues = "SELECT InvoiceValue1, Currency1, InvoiceExchangeValue FROM InvoiceDetails WHERE VendorName = @VendorName and InvoiceNumber = @InvoiceNumber";
+                        string QueryToGetSumOfInvoicesExchangeValues = "SELECT InvoiceValue1, Currency1, InvoiceExchangeValue FROM InvoiceDetails WHERE LTRIM(RTRIM(VendorName)) = @VendorName and LTRIM(RTRIM(InvoiceNumber)) = @InvoiceNumber";
 
                         using (SqlCommand command = new SqlCommand(QueryToGetSumOfInvoicesExchangeValues, connection))
                         {
                             // Use parameterized query to prevent SQL injection
-                            command.Parameters.AddWithValue("@VendorName", vendorName);
+                            command.Parameters.AddWithValue("@VendorName", _vendorName);
                             command.Parameters.AddWithValue("@InvoiceNumber", __invoiceNumber);
 
                             using (SqlDataReader reader = command.ExecuteReader())
@@ -3052,7 +3188,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                                 }
                                 else
                                 {
-                                    return Json(new { success = false, message = "Invoice not found." });
+                                    return Json(new { success = false, message = $"الفاتورة {__invoiceNumber} غير موجودة لهذا المورد." });
                                 }
                             }
                         }
@@ -3139,7 +3275,14 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
         [HttpGet]
         public JsonResult GetVendorNameByInvoiceNumber(string invoiceNumber)
         {
-            if (string.IsNullOrEmpty(invoiceNumber))
+            if (string.IsNullOrWhiteSpace(invoiceNumber))
+            {
+                return Json(new { success = false, message = "Invoice number is required." });
+            }
+            string _invoiceNumber = invoiceNumber.Split(',')
+                .Select(n => n.Trim())
+                .FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(_invoiceNumber))
             {
                 return Json(new { success = false, message = "Invoice number is required." });
             }
@@ -3150,12 +3293,12 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                 {
                     connection.Open();
 
-                    string query = "SELECT VendorName FROM InvoiceDetails WHERE InvoiceNumber = @InvoiceNumber";
+                    string query = "SELECT VendorName FROM InvoiceDetails WHERE LTRIM(RTRIM(InvoiceNumber)) = @InvoiceNumber";
 
                     using (SqlCommand command = new SqlCommand(query, connection))
                     {
                         // Use parameterized query to prevent SQL injection
-                        command.Parameters.AddWithValue("@InvoiceNumber", invoiceNumber);
+                        command.Parameters.AddWithValue("@InvoiceNumber", _invoiceNumber);
 
                         using (SqlDataReader reader = command.ExecuteReader())
                         {
@@ -3165,7 +3308,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                                 reader.Read();
                                 var invoiceData = new
                                 {
-                                    vendorName = reader["VendorName"]?.ToString(),                                    
+                                    vendorName = reader["VendorName"]?.ToString()?.Trim(),
                                 };
 
 
@@ -3173,7 +3316,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                             }
                             else
                             {
-                                return Json(new { success = false, message = "Invoice not found." });
+                                return Json(new { success = false, message = "الفاتورة غير موجودة." });
                             }
                         }
                     }

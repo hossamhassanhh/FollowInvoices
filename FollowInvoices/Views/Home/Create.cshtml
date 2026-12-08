@@ -35,6 +35,10 @@
     .options-list div:hover {
     background-color: #f2f2f2;
     }
+
+    .options-list div.active {
+    background-color: #e0f2ff;
+    }
 </style>
 <h2>اضافة فاتورة</h2>
 <div class="form-container">
@@ -62,12 +66,15 @@
         <div class="custom-select-container" id="vendor-container">
             @if (!string.IsNullOrEmpty(ViewBag.VendorName))
             {
-                <input type="text" id="vendorSearch" value="@ViewBag.VendorName" data-value="@ViewBag.VendorName" disabled required>
+                <select id="vendorSearch" data-value="@ViewBag.VendorName" disabled required>
+                    <option value="@ViewBag.VendorName" selected>@ViewBag.VendorName</option>
+                </select>
             }
             else
             {
-                <input type="text" id="vendorSearch" class="search-box" placeholder="اختر المورد..." readonly required />
-                <div id="vendorOptions" class="options-list"></div>
+                <select id="vendorSearch" required>
+                    <option value="" selected>اختر المورد...</option>
+                </select>
             }            
             
         </div> 
@@ -88,9 +95,11 @@
     <div class="input-wrapper">
         <label>رقم الفاتورة</label>
         <div class="div-container">
-            <input type="text" id="invoice-number" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="unicode-bidi: plaintext;" required>
+            <input type="text" id="invoice-number" list="invoice-number-list" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="unicode-bidi: plaintext;" required>
+            <datalist id="invoice-number-list"></datalist>
             <button class="btn" onclick="updateInvoiceData()">استعلام</button>
             <button class="btn" onclick="ResetInvoiceData()">ادخال فاتورة جديدة</button>
+            <button class="btn" onclick="updateInvoiceNumberByVendor()">عرض فواتير المورد</button>
         </div>
     </div>
     <div class="input-wrapper">
@@ -178,7 +187,8 @@
     <div class="input-wrapper">
         <label for="back-to-vendor">ارجاع فاتورة للمورد</label>
         <select id="back-to-vendor">
-            <option value="لا" selected>لا</option>
+            <option value="" selected></option>
+            <option value="لا">لا</option>
             <option value="نعم">نعم</option>
         </select>
     </div>
@@ -191,23 +201,21 @@
     <div class="input-wrapper">
         <label for="area">الموقع</label>
         <select id="area" required>
+            <option value="" selected></option>
             @{ var areaOptions = (ViewBag.AreaOptions ?? new List<string> { "الرئيسي", "المعدية" }); }
-            @for (var j = 0; j < areaOptions.Count; j++)
+            @foreach (var areaOption in areaOptions)
             {
-                if (j == 0)
-                {
-                    <option value="@areaOptions[j]" selected>@areaOptions[j]</option>
-                }
-                else
-                {
-                    <option value="@areaOptions[j]">@areaOptions[j]</option>
-                }
+                <option value="@areaOption">@areaOption</option>
             }
 
         </select>
     </div>
     <div class="button-container">
         <button class="custom-btn" onclick="RedirectToExecuteCreateAction()">تنفيذ</button>
+        @if (ViewBag.CanEditInvoice == true)
+        {
+            <button class="custom-btn" onclick="RedirectToExecuteEditAction()">تعديل الفاتورة</button>
+        }
         <button class="custom-btn" onclick="GoToHomePage()">الرجوع إلي القائمة الرئيسية</button>
     </div>
 </div>
@@ -234,6 +242,8 @@
 <script type="text/javascript">
 
     const invoiceNumber = document.getElementById('invoice-number');
+    let loadedInvoiceKey = '';
+    const initialIsoNumber = (document.getElementById('iso-number')?.value || '').trim();
 
     function EmptyField(elementId) {
         var element = document.getElementById(elementId);
@@ -282,18 +292,32 @@
     }
 
     function ResetInvoiceData(){
-        EmptyField('invoice-number');
-        ResetFieldValue('vendor-dropdown');
-        ResetFieldValue('invoice-value-1');
-        ResetFieldValue('invoice-value-2');
-        ResetFieldValue('currency-1');
-        ResetFieldValue('currency-2');
-        ResetFieldValue('invoice-date');
-        ResetFieldValue('invoice-receipt-date');
-        ResetFieldValue('requester');
-        ResetFieldValue('to-requester-date');
-        ResetFieldValue('to-vendor-date');
-        ResetFieldValue('area');
+        // Only the invoice number is emptied; all other fields are kept.
+        const invoiceElement = document.getElementById('invoice-number');
+        if (!invoiceElement) return;
+        loadedInvoiceKey = '';
+        const invoiceList = document.getElementById('invoice-number-list');
+        if (invoiceList) invoiceList.innerHTML = '';
+
+        if (invoiceElement.tagName === 'SELECT') {
+            if ($(invoiceElement).hasClass('select2-hidden-accessible')) {
+                $(invoiceElement).select2('destroy');
+            }
+            const replacement = document.createElement('input');
+            replacement.type = 'text';
+            replacement.id = 'invoice-number';
+            replacement.setAttribute('autocomplete', 'off');
+            replacement.setAttribute('autocorrect', 'off');
+            replacement.setAttribute('autocapitalize', 'off');
+            replacement.setAttribute('spellcheck', 'false');
+            replacement.setAttribute('style', 'unicode-bidi: plaintext;');
+            replacement.required = true;
+            invoiceElement.parentNode.replaceChild(replacement, invoiceElement);
+            replacement.focus();
+        } else {
+            invoiceElement.value = '';
+            invoiceElement.focus();
+        }
     }
 
     function getElementValue(elementId) {
@@ -327,19 +351,31 @@
             return;
         }
 
+        const textValue = (value ?? '').toString().trim();
+
+        if (elementId === 'vendorSearch') {
+            element.dataset.value = textValue;
+            element.dataset.edited = 'false';
+        }
+
         // Check if the element is a select dropdown
         if (element.tagName === 'SELECT') {
+            if (elementId === 'vendorSearch' && textValue && !Array.from(element.options).some(o => o.value === textValue)) {
+                element.appendChild(new Option(textValue, textValue));
+            }
             // Loop through options and set the selected option
             for (let option of element.options) {
-                if (option.value === value) {
+                if (option.value === textValue) {
                     option.selected = true;
                     break;
                 }
             }
+            // Keep Select2 display in sync with the underlying select value
+            $(element).trigger('change');
         }
         // Check if the element is an input, textarea, or other input-like element
         else if (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA') {
-            element.value = value;
+            element.value = textValue;
         }
         // Handle other cases (e.g., div, span, etc.)
         else {
@@ -353,6 +389,13 @@
     }
 
     function RedirectToExecuteEditAction() {
+        var editIsoNumber = (getElementValue('iso-number') || '').trim();
+        var editInvoiceNumber = (getElementValue('invoice-number') || '').trim();
+        if (!editIsoNumber || !editInvoiceNumber) { alert('يرجى إدخال رقم الايزو ورقم الفاتورة'); return; }
+        document.getElementById('iso-number').value = editIsoNumber;
+        var editInvoiceElement = document.getElementById('invoice-number');
+        if (editInvoiceElement) editInvoiceElement.value = editInvoiceNumber;
+        if (loadedInvoiceKey !== editIsoNumber + '|' + editInvoiceNumber) { alert('يرجى الضغط على استعلام أولاً لتحميل الفاتورة قبل التعديل'); return; }
         var userName = getElementValue('user-name'); /* document.getElementById('user-name').value; */
         var isoNumber = getElementValue('iso-number');/* document.getElementById('iso-number').value; */
         var isoDate = getElementValue('iso-date');/* document.getElementById('iso-date').value; */
@@ -367,11 +410,17 @@
         var requester = getElementValue('requester');/* document.getElementById('requester').value; */
 
         // var vendorName = getElementValue('vendor-dropdown');/* document.getElementById('vendor-name').value; */
-        var vendorName = getSelectedVendor();
+        var vendorName = (getSelectedVendor() || '').trim();
+        if (!vendorName) { alert('يرجى اختيار المورد من القائمة'); return; }
+        var vendorInput = document.getElementById('vendorSearch');
+        if (vendorInput?.dataset.edited === 'true' && vendorList.length && !vendorList.includes(vendorName)) { alert('يرجى اختيار المورد من القائمة'); return; }
 
         let toRequesterDate = document.getElementById('to-requester-date').value;
         let toVendorDate = document.getElementById('to-vendor-date').value;
-        let area = document.getElementById('area').value;
+        let backToVendor = document.getElementById('back-to-vendor')?.value || 'لا';
+        if (backToVendor !== 'نعم') toVendorDate = '';
+        let area = (document.getElementById('area').value || '').trim();
+        if (!area) { alert('يرجى اختيار الموقع'); return; }
         
         var url = '@Url.Action("ExecuteEdit", "Home")' +
             '?userName=' + encodeURIComponent(userName) +
@@ -398,6 +447,11 @@
 
     function RedirectToExecuteCreateAction() {
         var createType = "@ViewBag.ViewName";
+        // Entering a different (e.g. old) ISO number must be respected by
+        // the server instead of forcing the next ISO number, so a new
+        // invoice can be added under that ISO.
+        var enteredIsoNumber = (getElementValue('iso-number') || '').trim();
+        if (enteredIsoNumber && enteredIsoNumber !== initialIsoNumber) createType = 'CreateOnSameIso';
         var userName = getElementValue('user-name'); /* document.getElementById('user-name').value; */
         var isoNumber = getElementValue('iso-number');/* document.getElementById('iso-number').value; */
         var isoDate = getElementValue('iso-date');/* document.getElementById('iso-date').value; */
@@ -411,10 +465,14 @@
         var invoiceReceiptDate = getElementValue('invoice-receipt-date');/* document.getElementById('invoice-receipt-date').value; */
         var requester = getElementValue('requester');/* document.getElementById('requester').value; */
         // var vendorName = getElementValue('vendor-dropdown');/* document.getElementById('vendor-name').value; */
-        var vendorName = getSelectedVendor();
+        var vendorName = (getSelectedVendor() || '').trim();
+        if (!vendorName) { alert('يرجى اختيار المورد من القائمة'); return; }
+        var vendorInput = document.getElementById('vendorSearch');
+        if (!vendorInput?.disabled && vendorList.length && !vendorList.includes(vendorName)) { alert('يرجى اختيار المورد من القائمة'); return; }
         let sendToRequesterDate = document.getElementById('to-requester-date').value;
         let sendToVendorDate = document.getElementById('to-vendor-date').value;
-        let area = document.getElementById('area').value;
+        let area = (document.getElementById('area').value || '').trim();
+        if (!area) { alert('يرجى اختيار الموقع'); return; }
 
         var url = '@Url.Action("ExecuteCreate", "Home")' +
             '?userName=' + encodeURIComponent(userName) +
@@ -455,72 +513,123 @@
         // }        
     }
 
+    // Keep the invoice number an editable text field (so a NEW invoice can
+    // be entered under an existing ISO/vendor), with existing invoice
+    // numbers offered as datalist suggestions.
+    function setInvoiceNumberChoices(invoiceNumbers) {
+        let invoiceInput = document.getElementById('invoice-number');
+        if (!invoiceInput) return null;
+        if (invoiceInput.tagName === 'SELECT') {
+            if ($(invoiceInput).hasClass('select2-hidden-accessible')) {
+                $(invoiceInput).select2('destroy');
+            }
+            const replacement = document.createElement('input');
+            replacement.type = 'text';
+            replacement.id = 'invoice-number';
+            replacement.setAttribute('autocomplete', 'off');
+            replacement.setAttribute('autocorrect', 'off');
+            replacement.setAttribute('autocapitalize', 'off');
+            replacement.setAttribute('spellcheck', 'false');
+            replacement.setAttribute('style', 'unicode-bidi: plaintext;');
+            replacement.required = true;
+            invoiceInput.parentNode.replaceChild(replacement, invoiceInput);
+            invoiceInput = replacement;
+        }
+        invoiceInput.setAttribute('list', 'invoice-number-list');
+        let list = document.getElementById('invoice-number-list');
+        if (!list) {
+            list = document.createElement('datalist');
+            list.id = 'invoice-number-list';
+            invoiceInput.parentNode.appendChild(list);
+        }
+        list.innerHTML = '';
+        (invoiceNumbers || []).forEach(function (v) {
+            const option = document.createElement('option');
+            option.value = v;
+            list.appendChild(option);
+        });
+        return invoiceInput;
+    }
+
     function updateInvoiceNumber() {
         setElementValue('back-to-vendor', 'لا');
         document.getElementById('to-vendor-div').style.display = 'none';
-        var isoNumber = document.getElementById('iso-number').value;
+        var isoNumber = (document.getElementById('iso-number').value || '').trim();
         var invoiceInput = document.getElementById('invoice-number');
-        var invoiceDropdown = document.createElement('select');
-        ResetFieldValue('invoice-number');
-        if (isoNumber) {
-            // Perform AJAX call to fetch invoice numbers
-            $.ajax({
-                url: '/Home/GetInvoiceNumbers', // Adjust as per your route
-                type: 'GET',
-                data: { isoNumber: isoNumber },
-                success: function (response) {                    
-                    // Check the length of the response
-                    if (response.length > 1) {
-                        invoiceDropdown.id = invoiceInput.id; // Preserve the ID for compatibility
+        if (!invoiceInput) return;
+        invoiceInput.value = '';
+        if (!isoNumber) { setInvoiceNumberChoices([]); return; }
+        const requestId = (window._isoInvoiceRequestId = (window._isoInvoiceRequestId || 0) + 1);
+        const isCurrentIso = () => (document.getElementById('iso-number')?.value || '').trim() === isoNumber;
+        // Fetch existing invoice numbers for this ISO (as suggestions; the
+        // field stays editable for a new invoice under this ISO)
+        $.ajax({
+            url: '/Home/GetInvoiceNumbers', // Adjust as per your route
+            type: 'GET',
+            data: { isoNumber: isoNumber },
+            success: function (response) {
+                if (requestId !== window._isoInvoiceRequestId || !isCurrentIso()) return;
+                const invoiceNumbers = Array.isArray(response)
+                    ? [...new Set(response.map(v => (v ?? '').toString().trim()).filter(Boolean))]
+                    : [];
+                const input = setInvoiceNumberChoices(invoiceNumbers);
+                if (input && invoiceNumbers.length === 1) input.value = invoiceNumbers[0];
+            },
+            error: function (xhr, status, error) {
+                alert('حدث خطأ أثناء جلب الفواتير');
+            }
+        });
+        // Also update the vendor name for this ISO
+        $.ajax({
+            url: '/Home/GetVendorByIsoNumber',
+            type: 'GET',
+            data: { isoNumber: isoNumber },
+            success: function (response) {
+                if (requestId !== window._isoInvoiceRequestId || !isCurrentIso()) return;
+                const vendorName = response?.details?.vendorName;
+                if (response?.success && vendorName) setElementValue('vendorSearch', vendorName);
+            },
+            error: function () { /* keep the manually selected vendor */ }
+        });
+    }
 
-                        // Add a placeholder option
-                        const placeholderOption = document.createElement('option');
-                        placeholderOption.value = '';
-                        placeholderOption.textContent = 'Select an invoice';
-                        placeholderOption.disabled = true;
-                        placeholderOption.selected = true;
-                        invoiceDropdown.appendChild(placeholderOption);
+    // The "عرض فواتير المورد" button loads the selected vendor's invoice
+    // numbers as suggestions for the invoice-number field, which stays
+    // editable so a NEW invoice number can be entered.
+    function updateInvoiceNumberByVendor() {
+        const vendorName = (getSelectedVendor() || '').trim();
+        const invoiceInput = document.getElementById('invoice-number');
+        if (!invoiceInput) return;
+        if (!vendorName) { alert('يرجى اختيار المورد أولاً'); return; }
+        const requestId = (window._createVendorInvoiceRequestId = (window._createVendorInvoiceRequestId || 0) + 1);
 
-                        // Populate dropdown with invoice numbers
-                        response.forEach(invoice => {
-                            const option = document.createElement('option');
-                            option.value = invoice;
-                            option.textContent = invoice;
-                            invoiceDropdown.appendChild(option);
-                        });
-                        
-                    } else if (response.length === 1) {
-                        invoiceDropdown = document.createElement('input');
-                        invoiceDropdown.type = 'text';
-                        invoiceDropdown.id = invoiceInput.id;
-                        // Set the single invoice number as the value of the input field
-                        invoiceDropdown.value = response[0];
-                    } else {
-                        invoiceDropdown = document.createElement('input');
-                        invoiceDropdown.type = 'text';
-                        invoiceDropdown.id = invoiceInput.id;
-                        invoiceDropdown.value = '';
-                        // No invoice numbers found
-                        // console.error('No invoice numbers found for the given ISO number.');
-                    }
-                    // Replace the original input with the dropdown
-                    invoiceInput.parentNode.replaceChild(invoiceDropdown, invoiceInput);
-                },
-                error: function (xhr, status, error) {
-                    alert('Error fetching invoice numbers. Please try again.');
-                }
-            });
-        } else {
-            alert('Please enter a valid ISO number.');
-        }
+        $.ajax({
+            url: '/Home/GetInvoiceNumbersByVendor',
+            type: 'GET',
+            data: { vendorName: vendorName },
+            success: function (response) {
+                if (requestId !== window._createVendorInvoiceRequestId) return;
+                const currentInput = document.getElementById('invoice-number');
+                if (!currentInput) return;
+
+                const invoiceNumbers = Array.isArray(response)
+                    ? [...new Set(response.map(v => (v ?? '').toString().trim()).filter(Boolean))]
+                    : [];
+
+                const input = setInvoiceNumberChoices(invoiceNumbers);
+                if (input) input.value = invoiceNumbers.length === 1 ? invoiceNumbers[0] : '';
+            },
+            error: function () {
+                if (requestId !== window._createVendorInvoiceRequestId) return;
+                alert('حدث خطأ أثناء جلب الفواتير');
+            }
+        });
     }
 
     function updateInvoiceData() {
-        console.log('Fetching invoice data...');
-        const isoNumber = getElementValue('iso-number');
-        const invoiceNumber = getElementValue('invoice-number');
-        console.log(isoNumber);
-        console.log(invoiceNumber);
+        const isoNumber = (getElementValue('iso-number') || '').trim();
+        const invoiceNumber = (getElementValue('invoice-number') || '').trim();
+        loadedInvoiceKey = '';
         if (invoiceNumber !== '') {
             // Perform AJAX call to fetch invoice details
             console.log("Calling GetInvoiceData function...");
@@ -530,56 +639,39 @@
                 data: { isoNumber: isoNumber, invoiceNumber: invoiceNumber },
                 
                 success: function (response) {
-                    console.log(@ViewBag.Flag);
-                    console.log("Success");
-                    // Update fields with the fetched data
-                    const responseDetails = response.details;
-                    console.log(response);
-                    // Use the generic function to set values
-                    // ResetFieldValue('currency-1');
-                    // ResetFieldValue('currency-2');
-                    // ResetFieldValue('invoice-value-1');
-                    // ResetFieldValue('invoice-value-2');
-                    // ResetFieldValue('vendorSearch');
-                    // ResetFieldValue('invoice-date');
-                    // ResetFieldValue('invoice-receipt-date');
-                    // ResetFieldValue('requester');
-                    // ResetFieldValue('to-requester-date');
-                    // ResetFieldValue('iso-date');
-                    // ResetFieldValue('area');
-                    console.log("responseDetails.PONumber" )
-                    console.log(responseDetails.PONumber )
+                    const responseDetails = response?.details;
+                    if (!response?.success || !responseDetails) {
+                        loadedInvoiceKey = '';
+                        alert('لم يتم العثور على الفاتورة');
+                        return;
+                    }
                     setElementValue('po-number', responseDetails.poNumber);
-                    
-         
-                    console.log(document.getElementById('po-number'));
                     setElementValue('currency-1', responseDetails.currency1);
-                    console.log(responseDetails.currency1 )
                     setElementValue('currency-2', responseDetails.currency2);
-                    console.log(responseDetails.currency2 )
                     setElementValue('invoice-value-1', responseDetails.invoiceValue1);
                     setElementValue('invoice-value-2', responseDetails.invoiceValue2);
-                    console.log(responseDetails.invoiceValue2 )
                     setElementValue('vendorSearch', responseDetails.vendorName);
                     setElementValue('invoice-date', responseDetails.invoiceDate);
                     setElementValue('invoice-receipt-date', responseDetails.invoiceReceiptDate);
                     setElementValue('requester', responseDetails.requester);
-                    console.log(responseDetails.sendToRequesterDate);
-                    setElementValue('to-requester-date', responseDetails.sendtoRequesterDate);
-                    if (responseDetails.sendtoVendorDate !== '' && responseDetails.sendtoVendorDate !== null)
-                    {
+                    setElementValue('to-requester-date', responseDetails.sendToRequesterDate ?? responseDetails.sendtoRequesterDate);
+                    const sendToVendorDate = responseDetails.sendToVendorDate ?? responseDetails.sendtoVendorDate;
+                    if (sendToVendorDate) {
                         setElementValue('back-to-vendor', 'نعم');
+                        setElementValue('to-vendor-date', sendToVendorDate);
                         document.getElementById('to-vendor-div').style.display = 'block';
+                    } else {
+                        setElementValue('back-to-vendor', 'لا');
+                        setElementValue('to-vendor-date', '');
+                        document.getElementById('to-vendor-div').style.display = 'none';
                     }
-
-                    setElementValue('to-vendor-date', responseDetails.sendtoVendorDate);
                     setElementValue('iso-date', responseDetails.isoDate);
-                    setElementValue('area', responseDetails.area);                    
-
+                    setElementValue('area', responseDetails.area);
+                    loadedInvoiceKey = isoNumber + '|' + invoiceNumber;
                 },
                 error: function (xhr, status, error) {
                     console.error('Error fetching invoice data:', error);
-                    alert('Error fetching invoice data. Please try again.');
+                    alert('حدث خطأ أثناء الاستعلام عن الفاتورة. يرجى المحاولة مرة أخرى.');
                 }
             });
         } else {
@@ -627,7 +719,7 @@
             url: '/Home/GetAllVendors',
             type: 'GET',
             success: function (vendors) {
-                vendorList = vendors; // Store for filtering
+                vendorList = [...new Set((vendors || []).map(v => (v ?? '').toString().trim()).filter(Boolean))]; // Store for filtering
                 setupSearchableVendor(vendorList);
             },
             error: function () {
@@ -636,54 +728,70 @@
         });
     }
 
+    // Same searchable Select2 dropdown as the Exchange screen: open it and
+    // type in its search box to filter vendors, then pick an option.
+    // A typed search text alone is never accepted as the vendor value.
     function setupSearchableVendor(vendors) {
         const vendorSearch = document.getElementById("vendorSearch");
-        const vendorOptions = document.getElementById("vendorOptions");
+        if (!vendorSearch || vendorSearch.tagName !== 'SELECT') return;
 
-        // Populate vendor list dynamically
-        function renderVendors(filter = "") {
-            vendorOptions.innerHTML = "";
-            const filtered = vendors.filter(v => v.includes(filter));
-            filtered.forEach(v => {
-                const div = document.createElement("div");
-                div.textContent = v;
-                div.onclick = () => {
-                    vendorSearch.value = v;
-                    vendorSearch.dataset.value = v;
-                    vendorOptions.style.display = "none";
-                    vendorSearch.setAttribute("readonly", true);
-                };
-                vendorOptions.appendChild(div);
-            });
-            vendorOptions.style.display = filtered.length ? "block" : "none";
-        }
+        const syncSelection = () => {
+            const v = (vendorSearch.value || '').trim();
+            vendorSearch.dataset.value = v;
+            vendorSearch.dataset.edited = 'false';
+        };
+        const onVendorChange = () => {
+            // Selecting a vendor no longer loads its invoices automatically;
+            // use the "عرض فواتير المورد" button below the invoice number.
+            syncSelection();
+        };
+        // Select2 signals selection with jQuery events on the original
+        // select; also handle dropdown close as a fallback.
+        $(vendorSearch).on('change', onVendorChange);
+        $(vendorSearch).on('select2:close', onVendorChange);
 
-        // Show options when clicking input
-        vendorSearch.addEventListener("click", () => {
-            vendorSearch.removeAttribute("readonly");
-            renderVendors();
-            vendorOptions.style.display = "block";
-            vendorSearch.focus();
+        if (vendorSearch.disabled) { syncSelection(); return; }
+
+        const vendorNames = [...new Set((vendors || []).map(v => (v ?? '').toString().trim()).filter(Boolean))];
+        const currentValue = (vendorSearch.value || vendorSearch.dataset.value || '').trim();
+
+        vendorSearch.innerHTML = '';
+        const placeholderOption = document.createElement('option');
+        placeholderOption.value = '';
+        placeholderOption.textContent = 'اختر المورد...';
+        placeholderOption.selected = true;
+        vendorSearch.appendChild(placeholderOption);
+
+        vendorNames.forEach(v => {
+            const option = document.createElement('option');
+            option.value = v;
+            option.textContent = v;
+            vendorSearch.appendChild(option);
         });
 
-        // Filter list as user types
-        vendorSearch.addEventListener("input", (e) => {
-            renderVendors(e.target.value.trim());
-        });
-
-        // Hide dropdown when clicking outside
-        document.addEventListener("click", (e) => {
-            if (!e.target.closest("#vendor-container")) {
-                vendorOptions.style.display = "none";
-                vendorSearch.setAttribute("readonly", true);
+        if (currentValue) {
+            if (!vendorNames.includes(currentValue)) {
+                // Keep a loaded vendor that is no longer in the vendors list
+                vendorSearch.appendChild(new Option(currentValue, currentValue));
             }
-        });
+            vendorSearch.value = currentValue;
+        }
+        syncSelection();
+
+        if (window.refreshSearchableDropdowns) {
+            window.refreshSearchableDropdowns(vendorSearch);
+        }
+        syncSelection();
     }
 
-    // Helper to get selected vendor name (to use in your form submission)
+    // Helper to get the vendor chosen from the dropdown.
     function getSelectedVendor() {
         const input = document.getElementById("vendorSearch");
-        return input?.dataset.value || input?.value || "";
+        if (!input) return '';
+        if (input.tagName === 'SELECT') {
+            return (input.value || input.dataset.value || "").trim();
+        }
+        return (input.dataset.value || "").trim();
     }
 
 </script>

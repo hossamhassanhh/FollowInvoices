@@ -4,16 +4,10 @@
         <label>يرجي ادخال اسم الموظف</label>
         <select id="employee-name" required>
             @{ var employees = (ViewBag.Employees ?? FollowInvoices.Models.EmployeeDirectory.CairoEmployees); }
-            @for (var j = 0; j < employees.Count; j++)
+            <option value="" selected></option>
+            @foreach (var employee in employees)
             {
-                if (j == 0)
-                {
-                    <option value="@employees[j]" selected>@employees[j]</option>
-                }
-                else
-                {
-                    <option value="@employees[j]">@employees[j]</option>
-                }
+                <option value="@employee">@employee</option>
             }
 </select>
     </div>
@@ -67,7 +61,8 @@
         window.location.href = url;
     }
     function FilterByEmployeeReport() {
-        var id = getElementValue("employee-name");
+        var id = (getElementValue("employee-name") || '').trim();
+        if (!id) { alert('يرجى اختيار اسم الموظف'); return; }
         var deliveryStatus = getElementValue("delivery-status");
         var url = '@Url.Action("FilterByEmployeeReport", "Home")' +
             '?id=' + encodeURIComponent(id) +

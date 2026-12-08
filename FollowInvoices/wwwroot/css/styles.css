@@ -1237,3 +1237,50 @@ textarea:focus-visible,
         scroll-behavior: auto !important;
     }
 }
+
+/* Keep all action buttons in a .button-container on a single line. */
+.button-container {
+    flex-wrap: nowrap;
+    flex-direction: row;
+    align-items: center;
+}
+
+.button-container > * {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 0;
+}
+
+.button-container .custom-btn,
+.button-container .btn {
+    white-space: nowrap;
+    font-size: 1rem;
+    padding-inline: 12px;
+}
+
+@media (max-width: 575.98px) {
+    .button-container {
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .button-container > * {
+        width: auto;
+    }
+
+    .button-container .custom-btn,
+    .button-container .btn {
+        min-width: 0;
+        font-size: 0.8rem;
+        padding-inline: 6px;
+    }
+}
+
+/* Text fields render right-to-left even when typing English text. */
+.input-wrapper input[type="text"]:not(.auto-fit-input),
+.input-wrapper textarea {
+    direction: rtl !important;
+    text-align: right !important;
+    unicode-bidi: normal !important;
+}

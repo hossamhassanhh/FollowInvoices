@@ -3,7 +3,8 @@
     <div class="input-wrapper">
         <label for="area">الموقع</label>
         <select id="area" required>
-            <option value="الرئيسي" selected>الرئيسي</option>
+            <option value="" selected></option>
+            <option value="الرئيسي">الرئيسي</option>
             <option value="المعدية">المعدية</option>
         </select>
     </div>
@@ -44,7 +45,8 @@
         window.location.href = url;
     }
     function FilterByAreaReport() {
-        var id = getElementValue("area");
+        var id = (getElementValue("area") || '').trim();
+        if (!id) { alert('يرجى اختيار الموقع'); return; }
         var url = '@Url.Action("FilterByAreaReport", "Home")' +
             '?id=' + encodeURIComponent(id);
 

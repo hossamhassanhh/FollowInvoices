@@ -25,7 +25,6 @@
                 <option value="نثريات">نثريات</option>
                 <option value="بدلات إغتراب">بدلات إغتراب</option>
             </select>
-            <button class="btn" onclick="EmptyField('exchange-case')">حالة صرف جديدة</button>
         </div>
         @* <div class="input-wrapper">
             <label>التاريخ</label>
@@ -42,31 +41,6 @@
 <script src="/js/jquery-3.7.1.min.js"></script>
 
 <script type="text/javascript">
-    const newElement = document.createElement('input');
-    newElement.setAttribute("type", "text");
-    newElement.setAttribute("required", true);
-    function EmptyField(elementId) {
-        var element = document.getElementById(elementId);
-        console.log(element);
-        if (!element) {
-            console.error(`Element with ID ${elementId} not found.`);
-            return;
-        }
-
-        // Check if the element is a select dropdown
-        if (element.tagName === 'SELECT') {
-            element.parentNode.replaceChild(newElement, element);
-            console.log(element);
-        }
-        // Check if the element is an input, textarea, or other input-like element
-        else if (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA') {
-            element.value = '';
-        }
-        // Handle other cases (e.g., div, span, etc.)
-        else {
-            console.error(`Unsupported element type: ${element.tagName}`);
-        }
-    }
     function getElementValue(elementId) {
         const element = document.getElementById(elementId);
 
@@ -99,7 +73,8 @@
         window.location.href = url;
     }
     function FilterByExchangeCaseWithDateReport() {
-        var id = getElementValue("exchange-case");
+        var id = (getElementValue("exchange-case") || '').trim();
+        if (!id) { alert('يرجى اختيار حالة الصرف'); return; }
 
         var url = '@Url.Action("FilterByExchangeCaseWithDateReport", "Home")' +
             '?id=' + encodeURIComponent(id);

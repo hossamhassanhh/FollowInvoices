@@ -109,6 +109,39 @@
             white-space: normal;
         }
 
+        /* Sort arrows under the header text, white glyphs on accent buttons */
+        table#dataTable thead tr.excel-colnames .iso-sort-arrows {
+            display: block;
+            margin-top: 4px;
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        table#dataTable .iso-sort-btn {
+            border: 1px solid var(--excel-accent);
+            background: var(--excel-accent);
+            color: #fff;
+            border-radius: 4px;
+            width: 20px;
+            height: 20px;
+            line-height: 1;
+            font-size: 10px;
+            padding: 0;
+            margin-inline-start: 2px;
+            cursor: pointer;
+        }
+
+        table#dataTable .iso-sort-btn:hover {
+            opacity: 0.85;
+            color: #fff;
+        }
+
+        table#dataTable .iso-sort-btn.is-active {
+            background: #fff;
+            border-color: var(--excel-accent);
+            color: var(--excel-accent);
+        }
+
         /* Filter row: Excel-like AutoFilter inputs */
         table#dataTable thead tr.excel-filters th {
             background: #fff;
@@ -159,8 +192,9 @@
     .print-title { color: #1f4e79; }
 
     @@media print {
-        /* Excel-only chrome (filters) is not printed */
-        #printArea .excel-filters {
+        /* Excel-only chrome (filters, sort arrows) is not printed */
+        #printArea .excel-filters,
+        #printArea .iso-sort-arrows {
             display: none !important;
         }
 
@@ -169,8 +203,8 @@
             margin: 0 !important;
             padding: 0 !important;
             background: #fff !important;
-            -webkit-print-color-adjust: exact;
-            print-color-adjust: exact;
+            -webkit-print-color-adjust: economy;
+            print-color-adjust: economy;
         }
 
         /* When JS moves printArea to body, hide everything else cleanly */
@@ -194,15 +228,8 @@
             display: none !important;
         }
 
-        body * {
-            visibility: hidden !important;
-        }
-
-        #printArea,
-        #printArea * {
-            visibility: visible !important;
-        }
-
+        /* printArea is moved to body by JS and siblings are display:none
+           above, so no global visibility pass over the huge table. */
         #printArea {
             position: absolute !important;
             left: 0 !important;
@@ -302,7 +329,7 @@
             width: 100% !important;
             max-width: 100% !important;
             border-collapse: collapse !important;
-            table-layout: auto !important; /* columns size to content: empty columns shrink, text columns get room */
+            table-layout: fixed !important; /* widths come from the <colgroup> sampled in preparePrintLayout(): far faster than auto layout over thousands of rows */
             font-size: 9pt !important;
             line-height: 1.25 !important;
             direction: rtl !important;
@@ -407,9 +434,17 @@
             <table id="dataTable">
                 <thead>
                     <tr class="excel-colnames">
+                        @{ var sortColIndex = 0; }
                         @foreach (var col in visibleColumns.AsEnumerable().Reverse())
                         {
-                            <th>@col.ColumnName</th>
+                            <th>
+                                @col.ColumnName
+                                <span class="iso-sort-arrows">
+                                    <button type="button" class="iso-sort-btn" data-col="@sortColIndex" data-dir="asc" onclick="sortReportColumn(@sortColIndex, 'asc')" title="تصاعدي">▲</button>
+                                    <button type="button" class="@(col.ColumnName == "رقم الايزو" ? "iso-sort-btn is-active" : "iso-sort-btn")" data-col="@sortColIndex" data-dir="desc" onclick="sortReportColumn(@sortColIndex, 'desc')" title="تنازلي">▼</button>
+                                </span>
+                                @{ sortColIndex++; }
+                            </th>
                         }
                     </tr>
                     <tr class="excel-filters">
@@ -439,7 +474,7 @@
             <p>غير مسجل</p>
         }
     </div>
-    <div class="print-footer">Powered by <span class="signature">Eng. Hossam</span></div>
+    <div class="print-footer">Powered by <span class="signature">Eng. Hossam Hassan</span></div>
 </div>
 
 <div class="button-container" style="margin-bottom: 20px;">
@@ -472,6 +507,10 @@
 
         function restorePrintArea() {
             var area = document.getElementById('printArea');
+            var printCols = document.getElementById('printCols');
+            if (printCols) printCols.remove();
+            var printStyle = document.getElementById('reportPrintStyle');
+            if (printStyle) printStyle.remove();
             if (!area || !_printAreaParent) return;
             if (_printAreaNext && _printAreaNext.parentElement === _printAreaParent) {
                 _printAreaParent.insertBefore(area, _printAreaNext);
@@ -483,26 +522,100 @@
             _printAreaNext = null;
         }
 
-        // Keep numeric / code cells on a single line in print (prevents split values like 22487.3- / 9)
-        function markPrintNoWrapCells() {
-            var cells = document.querySelectorAll('#printArea td');
-            for (var i = 0; i < cells.length; i++) {
-                var t = (cells[i].textContent || '').trim();
-                if (/^[+-]?[\d.,]+$/.test(t) || /^[A-Za-z0-9\-_\/]+$/.test(t)) {
-                    cells[i].classList.add('print-nowrap');
+        // Fast print preparation for large reports: fit fixed column widths
+        // to each column's maximum content via <colgroup> (the browser then avoids the
+        // very slow auto table layout over every row), and keep numeric
+        // columns on one line via nth-child rules. Both are O(columns),
+        // instead of touching every cell in the table.
+        function preparePrintLayout() {
+            var table = document.getElementById('dataTable');
+            if (!table || !table.tBodies || !table.tBodies[0]) return;
+            var headers = table.querySelectorAll('thead tr.excel-colnames th');
+            var colCount = headers.length;
+            if (!colCount) return;
+
+            var mins = [];
+            var maxs = [];
+            var nowrapCols = [];
+            var maxLens = [];
+            for (var c = 0; c < colCount; c++) {
+                var header = (headers[c].textContent || '').replace(/[▲▼]/g, '').trim().replace(/\s+/g, ' ');
+                maxLens.push(header.length + 2);
+
+                // Suitable print width range per column type (percent)
+                var minPct = 3.5, maxPct = 10;
+                if (header.indexOf('رقم الايزو') !== -1) { minPct = 3.5; maxPct = 6; }
+                else if (header.indexOf('رقم الصرف') !== -1) { minPct = 4; maxPct = 7; }
+                else if (header.indexOf('قيمة الفاتورة') !== -1 || header.indexOf('مبلغ') !== -1) { minPct = 5.5; maxPct = 9; }
+                else if (header.indexOf('تاريخ') !== -1) { minPct = 4.5; maxPct = 10; }
+                else if (header.indexOf('العملة') !== -1) { minPct = 4; maxPct = 7; }
+                else if (header.indexOf('رقم الفاتورة') !== -1) { minPct = 8; maxPct = 18; }
+                else if (header.indexOf('اسم المورد') !== -1) { minPct = 8; maxPct = 15; }
+                else if (header.indexOf('الجهه الطالبه') !== -1 || header.indexOf('الجهة الطالبة') !== -1 || header.indexOf('اسم الموظف') !== -1 || header.indexOf('اسم المستخدم') !== -1) { minPct = 6; maxPct = 12; }
+                else if (header.indexOf('حالة') !== -1 || header.indexOf('تسليم') !== -1) { minPct = 5; maxPct = 10; }
+                mins.push(minPct);
+                maxs.push(maxPct);
+
+                if (header.indexOf('قيمة الفاتورة') !== -1 || header.indexOf('مبلغ') !== -1 || header.indexOf('رقم الايزو') !== -1 || header.indexOf('رقم الصرف') !== -1) {
+                    nowrapCols.push(c + 1); // nth-child is 1-based
                 }
+            }
+            // Fit each column to its maximum content length (single pass
+            // over all rows, lengths only - no per-cell DOM writes).
+            var allRows = table.tBodies[0].rows;
+            for (var r = 0; r < allRows.length; r++) {
+                var cells = allRows[r].cells;
+                for (var c2 = 0; c2 < colCount && c2 < cells.length; c2++) {
+                    var len = (cells[c2].textContent || '').length;
+                    if (len > maxLens[c2]) maxLens[c2] = len;
+                }
+            }
+            var weights = maxLens;
+            var total = weights.reduce(function (a, b) { return a + b; }, 0) || colCount;
+            var widths = weights.map(function (w) { return w / total * 100; });
+            // Clamp to each column's suitable range, then renormalize,
+            // repeating until the widths settle at a 100% total.
+            for (var iter = 0; iter < 25; iter++) {
+                widths = widths.map(function (w, i) {
+                    return Math.max(mins[i], Math.min(maxs[i], w));
+                });
+                var clampedTotal = widths.reduce(function (a, b) { return a + b; }, 0);
+                if (Math.abs(clampedTotal - 100) < 0.05) break;
+                widths = widths.map(function (w) { return w / clampedTotal * 100; });
+            }
+
+            var existingCols = document.getElementById('printCols');
+            if (existingCols) existingCols.remove();
+            var colGroup = document.createElement('colgroup');
+            colGroup.id = 'printCols';
+            widths.forEach(function (w) {
+                var col = document.createElement('col');
+                col.style.width = w.toFixed(2) + '%';
+                colGroup.appendChild(col);
+            });
+            table.insertBefore(colGroup, table.firstChild);
+
+            var existingStyle = document.getElementById('reportPrintStyle');
+            if (existingStyle) existingStyle.remove();
+            if (nowrapCols.length) {
+                var style = document.createElement('style');
+                style.id = 'reportPrintStyle';
+                style.textContent = nowrapCols.map(function (n) {
+                    return '#printArea table#dataTable td:nth-child(' + n + ') { white-space: nowrap !important; }';
+                }).join('\n');
+                document.head.appendChild(style);
             }
         }
 
         function printTable() {
-            markPrintNoWrapCells();
+            preparePrintLayout();
             movePrintAreaToBody();
             window.print();
             // Fallback restore (afterprint also restores)
             setTimeout(restorePrintArea, 1000);
         }
 
-        window.addEventListener('beforeprint', function () { markPrintNoWrapCells(); movePrintAreaToBody(); });
+        window.addEventListener('beforeprint', function () { preparePrintLayout(); movePrintAreaToBody(); });
         window.addEventListener('afterprint', restorePrintArea);
 
         function cellText(cell) {
@@ -559,6 +672,68 @@
                 if (iRow < rows.length) setTimeout(step, 0);
             }
             step();
+        }
+
+        // Reorder report rows by any column (asc/desc via header arrows).
+        // Default order from the server is descending by ISO number.
+        function parseReportDate(text) {
+            var t = (text || '').trim();
+            if (!t) return null;
+            var months = { 'يناير': 0, 'فبراير': 1, 'مارس': 2, 'أبريل': 3, 'مايو': 4, 'يونيو': 5, 'يوليو': 6, 'أغسطس': 7, 'سبتمبر': 8, 'أكتوبر': 9, 'نوفمبر': 10, 'ديسمبر': 11 };
+            var arabic = t.match(/(\d{1,2})\s+([^\s\d]+)\s+(\d{4})/);
+            if (arabic && months[arabic[2]] !== undefined) {
+                var d = new Date(+arabic[3], months[arabic[2]], +arabic[1]);
+                return isNaN(d) ? null : d.getTime();
+            }
+            var iso = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+            if (iso) return new Date(+iso[1], +iso[2] - 1, +iso[3]).getTime();
+            var dmy = t.match(/^(\d{1,2})-(\d{1,2})-(\d{4})/);
+            if (dmy) return new Date(+dmy[3], +dmy[2] - 1, +dmy[1]).getTime();
+            var parsed = Date.parse(t);
+            return isNaN(parsed) ? null : parsed;
+        }
+
+        function isNumericText(text) {
+            var s = (text || '').toString()
+                .replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+                .replace(/[۰-۹]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
+            return /^[+-]?[\d\s.,\/-]+$/.test(s.trim());
+        }
+
+        function sortReportColumn(colIndex, direction) {
+            var table = document.getElementById('dataTable');
+            if (!table || !table.tBodies || !table.tBodies[0]) return;
+            var headers = table.querySelectorAll('thead tr.excel-colnames th');
+            var header = headers[colIndex] ? (headers[colIndex].textContent || '').replace(/[▲▼]/g, '').trim() : '';
+            var isDate = header.indexOf('تاريخ') !== -1;
+            document.querySelectorAll('.iso-sort-btn').forEach(function (btn) {
+                btn.classList.toggle('is-active', +btn.dataset.col === colIndex && btn.dataset.dir === direction);
+            });
+            var tbody = table.tBodies[0];
+            var rows = Array.prototype.slice.call(tbody.rows);
+            var factor = direction === 'asc' ? 1 : -1;
+            rows.sort(function (a, b) {
+                var at = cellText(a.cells[colIndex]);
+                var bt = cellText(b.cells[colIndex]);
+                if (!at && !bt) return 0;
+                if (!at) return 1;
+                if (!bt) return -1;
+                var cmp = 0;
+                if (isDate) {
+                    var ad = parseReportDate(at);
+                    var bd = parseReportDate(bt);
+                    cmp = (ad !== null && bd !== null) ? (ad - bd) : at.localeCompare(bt, 'ar', { numeric: true, sensitivity: 'base' });
+                } else if (isNumericText(at) && isNumericText(bt)) {
+                    cmp = toNumber(at) - toNumber(bt);
+                } else {
+                    cmp = at.localeCompare(bt, 'ar', { numeric: true, sensitivity: 'base' });
+                }
+                return cmp * factor;
+            });
+            var fragment = document.createDocumentFragment();
+            rows.forEach(function (row) { fragment.appendChild(row); });
+            tbody.appendChild(fragment);
+            filterExcelTable();
         }
 
         // Convert a cell string to a JS number so Excel SUM() works, or null if not numeric.

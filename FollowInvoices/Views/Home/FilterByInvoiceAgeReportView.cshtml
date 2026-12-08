@@ -3,7 +3,8 @@
     <div class="input-wrapper">
         <label for="days">عمر الفاتورة</label>
         <select id="days" required>
-            <option value="21" selected>أكثر من 21 يوم</option>
+            <option value="" selected></option>
+            <option value="21">أكثر من 21 يوم</option>
             <option value="30">أكثر من 30 يوم</option>
             <option value="45">أكثر من 45 يوم</option>
         </select>
@@ -42,7 +43,8 @@
         window.location.href = url;
     }
     function FilterByInvoiceAgeReport() {
-        var days = getElementValue("days");
+        var days = (getElementValue("days") || '').trim();
+        if (!days) { alert('يرجى اختيار عمر الفاتورة'); return; }
         var deliveryStatus = getElementValue("delivery-status");
         var url = '@Url.Action("FilterByInvoiceAgeReport", "Home")' +
             '?days=' + encodeURIComponent(days) +

@@ -11,6 +11,36 @@
     var pendingRefresh = [];
     var refreshTimer = null;
 
+    // Match like the Create screen vendor search: ignore Arabic letter
+    // variants (أ/إ/آ، ى، ة) and diacritics while filtering options.
+    function normalizeSearchText(text) {
+        return (text || '').toString()
+            .replace(/[أإآ]/g, 'ا')
+            .replace(/ى/g, 'ي')
+            .replace(/ة/g, 'ه')
+            .replace(/[\u064B-\u0652]/g, '')
+            .trim()
+            .toLowerCase();
+    }
+
+    function searchMatcher(params, data) {
+        if (!params.term || !params.term.trim()) {
+            return data;
+        }
+        if (data.children && data.children.length) {
+            var copy = $.extend(true, {}, data);
+            copy.children = [];
+            for (var i = 0; i < data.children.length; i++) {
+                var matchedChild = searchMatcher(params, data.children[i]);
+                if (matchedChild) {
+                    copy.children.push(matchedChild);
+                }
+            }
+            return copy.children.length ? copy : null;
+        }
+        return normalizeSearchText(data.text).indexOf(normalizeSearchText(params.term)) !== -1 ? data : null;
+    }
+
     function isNoSearch($select) {
         return $select.data('no-search') === true || $select.attr('data-no-search') === 'true';
     }
@@ -36,6 +66,7 @@
             minimumResultsForSearch: 0,
             allowClear: !$select.prop('required') && !$select.prop('disabled'),
             placeholder: placeholderFor($select),
+            matcher: searchMatcher,
             language: {
                 noResults: function () { return noResultsText; },
                 searching: function () { return searchingText; }

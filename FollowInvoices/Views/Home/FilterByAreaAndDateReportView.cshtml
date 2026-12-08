@@ -7,7 +7,8 @@
     <div class="input-wrapper">
         <label for="area">الموقع</label>
         <select id="area" required>
-            <option value="الرئيسي" selected>الرئيسي</option>
+            <option value="" selected></option>
+            <option value="الرئيسي">الرئيسي</option>
             <option value="المعدية">المعدية</option>
         </select>
     </div>
@@ -48,8 +49,10 @@
         window.location.href = url;
     }
     function FilterByAreaAndDateReport() {
-        var id = getElementValue("area");
-        var date = getElementValue("date");
+        var id = (getElementValue("area") || '').trim();
+        if (!id) { alert('يرجى اختيار الموقع'); return; }
+        var date = (getElementValue("date") || '').trim();
+        if (!date) { alert('يرجى اختيار التاريخ'); return; }
         var url = '@Url.Action("FilterByAreaAndDateReport", "Home")' +
             '?id=' + encodeURIComponent(id) +
             '&date=' + encodeURIComponent(date);
