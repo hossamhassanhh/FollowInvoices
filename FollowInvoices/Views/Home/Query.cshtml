@@ -1,6 +1,11 @@
-﻿<h2>استعلام</h2>
+﻿@{ ViewData["Title"] = "استعلام"; }
+<h2>استعلام</h2>
 <div class="reports-container">
     <h2>قائمة التقارير</h2>
+
+    <div class="report-search">
+        <input type="text" placeholder="ابحث في التقارير..." aria-label="بحث في التقارير" oninput="filterReportCards(this.value)" />
+    </div>
 
     <div class="reports-grid">
         <a href="@Url.Action("AllVoicesReportView", "Home")" class="report-card">
@@ -88,6 +93,20 @@
 </div>
 
 <script type="text/javascript">
+    function filterReportCards(term) {
+        var normalize = function (t) {
+            return (t || '').toString()
+                .replace(/[أإآ]/g, 'ا')
+                .replace(/ى/g, 'ي')
+                .replace(/ة/g, 'ه')
+                .trim()
+                .toLowerCase();
+        };
+        var needle = normalize(term);
+        document.querySelectorAll('.report-card').forEach(function (card) {
+            card.style.display = !needle || normalize(card.textContent).indexOf(needle) !== -1 ? '' : 'none';
+        });
+    }
     function GoToHomePage() {
         var url = '@Url.Action("Index", "Home")';
         window.location.href = url;

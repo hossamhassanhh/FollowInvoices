@@ -50,7 +50,7 @@ html, body {
 }
 
 #site-logo img {
-    max-width: 200px;
+    max-width: 110px;
     height: auto;
     margin-bottom: 10px;
 }
@@ -115,7 +115,8 @@ h2 {
         .input-wrapper select:focus {
             border-color: #0077b6;
             background-color: #e0f2ff;
-            outline: none;
+            outline: 2px solid #0077b6;
+            outline-offset: 1px;
         }
 
 .dimmed-input {
@@ -186,7 +187,6 @@ h2 {
         background: linear-gradient(135deg, #0096c7, #00b4d8);
         transform: translateY(-2px) scale(1.03);
         box-shadow: 0 6px 18px rgba(0, 119, 182, 0.4);
-        animation: pulse-glow 1.5s infinite;
     }
 
     .custom-btn:active {
@@ -222,8 +222,8 @@ h2 {
 }
 
 .home-container {
-    margin-top: 100px;
-    margin-bottom: 200px;
+    margin-top: 24px;
+    margin-bottom: 60px;
 }
 
 .button-container {
@@ -1283,4 +1283,91 @@ textarea:focus-visible,
     direction: rtl !important;
     text-align: right !important;
     unicode-bidi: normal !important;
+}
+
+/* ===== UI/UX enhancements: design tokens & shared components ===== */
+:root {
+    --color-primary: #0077b6;
+    --color-primary-dark: #003366;
+    --color-accent: #107c41;
+    --color-danger: #dc2626;
+    --color-bg: #f7fbff;
+    --radius-md: 10px;
+    --radius-pill: 40px;
+}
+
+.form-error {
+    max-width: 900px;
+    margin: 12px auto 0;
+    padding: 10px 16px;
+    background: #fef2f2;
+    border: 1px solid var(--color-danger);
+    border-radius: var(--radius-md);
+    color: #991b1b;
+    text-align: right;
+    cursor: pointer;
+}
+
+.required-star {
+    color: var(--color-danger);
+}
+
+.field-invalid {
+    border-color: var(--color-danger) !important;
+    box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.18);
+}
+
+a:focus-visible,
+button:focus-visible,
+.custom-btn:focus-visible {
+    outline: 3px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+/* Home dashboard groups */
+.home-group {
+    width: min(920px, 100%);
+    margin: 0 auto 20px;
+}
+
+.home-group-title {
+    color: var(--color-primary-dark);
+    margin-bottom: 10px;
+    font-size: 1.05rem;
+}
+
+.home-group-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 16px;
+}
+
+/* Reports search box */
+.report-search {
+    width: min(480px, 90%);
+    margin: 4px auto 18px;
+}
+
+.report-search input {
+    width: 100%;
+    padding: 10px 16px;
+    border: 1px solid #ccc;
+    border-radius: 24px;
+    font-size: 16px;
+    text-align: right;
+    background: #fff;
+}
+
+/* Back/secondary actions: last button in an action row is understated */
+.button-container .custom-btn:last-child {
+    background: #fff;
+    color: var(--color-primary);
+    border: 1px solid var(--color-primary);
+    box-shadow: none;
+}
+
+.button-container .custom-btn:last-child:hover {
+    background: #e0f2ff;
 }

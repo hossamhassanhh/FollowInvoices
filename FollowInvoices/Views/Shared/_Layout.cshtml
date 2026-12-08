@@ -7,7 +7,8 @@
     <meta http-equiv="Expires" content="0">
 
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Home - Follow Invoices</title>
+    @{ var pageTitle = ViewData["Title"] as string; if (string.IsNullOrWhiteSpace(pageTitle)) pageTitle = ViewData["ViewName"] as string; if (string.IsNullOrWhiteSpace(pageTitle)) pageTitle = "الرئيسية"; }
+    <title>@pageTitle - متابعة الفواتير</title>
 
     <link rel='stylesheet' id='wp-block-library-css' href='/css/styles.css' media='all' />
     <link rel="stylesheet" href="/css/select2.min.css" />
@@ -26,7 +27,7 @@
         }
 
         #site-logo img {
-            max-width: 200px;
+            max-width: 110px;
             height: auto;
         }
 
@@ -52,7 +53,6 @@
             border-radius: 8px;
             box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
             font-size: medium;
-            animation: fadeInSlide 1s ease-in-out;
             gap: 8px 12px;
             overflow-wrap: anywhere;
         }
@@ -63,8 +63,6 @@
             font-weight: bold;
             color: inherit;
             overflow-wrap: anywhere;
-            opacity: 0;
-            animation: fadeIn 1.5s ease-in forwards;
         }
 
         .nav-link {
@@ -74,9 +72,6 @@
             padding: 5px 10px;
             border-radius: 6px;
             transition: all 0.3s ease;
-            opacity: 0;
-            animation: fadeIn 1.5s ease-in forwards;
-            animation-delay: 0.3s;
         }
 
         .nav-link:hover {
@@ -234,6 +229,8 @@
                 </div>
             </header>
 
+            <div id="form-error" class="form-error" role="alert" hidden></div>
+
             @RenderBody()
 
             <footer id="footer">
@@ -256,6 +253,52 @@
     <script src="/js/jquery-3.7.1.min.js"></script>
     <script src="/js/select2.min.js"></script>
     <script src="/js/searchable-dropdowns.js"></script>
+    <script>
+        // Required-field markers + inline validation banner (replaces modal alerts)
+        (function () {
+            document.querySelectorAll('.input-wrapper label[for]').forEach(function (label) {
+                var control = document.getElementById(label.getAttribute('for'));
+                if (control && control.required) {
+                    control.setAttribute('aria-required', 'true');
+                    if (!label.querySelector('.required-star')) {
+                        var star = document.createElement('span');
+                        star.className = 'required-star';
+                        star.textContent = ' *';
+                        label.appendChild(star);
+                    }
+                }
+            });
+
+            var errorBox = document.getElementById('form-error');
+            function markFirstEmptyRequired() {
+                var controls = document.querySelectorAll('.form-container [required]');
+                for (var i = 0; i < controls.length; i++) {
+                    var c = controls[i];
+                    var empty = c.tagName === 'SELECT' ? !c.value : !(c.value || '').trim();
+                    if (empty) {
+                        c.classList.add('field-invalid');
+                        if (c.focus) c.focus();
+                        break;
+                    }
+                }
+            }
+            var clearInvalid = function (e) {
+                if (e.target && e.target.classList) e.target.classList.remove('field-invalid');
+            };
+            document.addEventListener('input', clearInvalid);
+            document.addEventListener('change', clearInvalid);
+            window.alert = function (message) {
+                if (errorBox) {
+                    errorBox.textContent = message;
+                    errorBox.hidden = false;
+                }
+                markFirstEmptyRequired();
+            };
+            if (errorBox) {
+                errorBox.addEventListener('click', function () { errorBox.hidden = true; });
+            }
+        })();
+    </script>
     @RenderSection("Scripts", required: false)
 </body>
 </html>
