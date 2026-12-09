@@ -2365,3 +2365,53 @@ h2:not(#site-header-inner h2)::after {
         grid-column: 1 / -1 !important;
     }
 }
+
+/* ===== Design vNext (enhancements): element consistency ===== */
+.custom-btn {
+    background: #0077b6;
+    box-shadow: 0 6px 16px rgba(0, 119, 182, 0.22);
+}
+
+.custom-btn:hover {
+    background: #0096c7;
+    box-shadow: 0 10px 22px rgba(0, 119, 182, 0.30);
+}
+
+.form-container input[type="date"] {
+    direction: ltr;
+    text-align: right;
+}
+
+.reports-grid .report-card span svg {
+    width: 26px;
+    height: 26px;
+    color: #0077b6;
+}
+
+.required-legend {
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin: 0 0 14px;
+    text-align: right;
+}
+
+.login-logo {
+    height: 64px;
+    width: auto;
+    display: block;
+    margin-inline: auto;
+}
+
+#loginButton {
+    background: #0077b6;
+    color: #fff;
+    border: none;
+    width: min(300px, 100%);
+    font-size: 1.05rem;
+}
+
+.password-toggle svg {
+    width: 20px;
+    height: 20px;
+    display: block;
+}
