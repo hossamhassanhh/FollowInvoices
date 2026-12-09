@@ -18,7 +18,7 @@
     </div>
     <div class="input-wrapper">
         <label for="employee-name">يرجي ادخال اسم الموظف</label>
-        <select id="employee-name" disabled>
+        <select id="employee-name" required>
             @{ var employees = (ViewBag.Employees ?? FollowInvoices.Models.EmployeeDirectory.CairoEmployees); }
             <option value="" selected></option>
             @foreach (var employee in employees)
@@ -249,9 +249,11 @@
         let exchangeCase = getElementValue('exchange-case');
         let finalizeExchangeDate = getElementValue('finalize-exchange-date');
         let invoiceExchangeValue = getElementValue('invoice-value');
+        let employeeName = (getElementValue('employee-name') || '').trim();
 
         if (!vendorName) { alert('يرجى اختيار المورد'); return; }
         if (!invoiceNumbers) { alert('رقم الفاتورة غير موجود'); return; }
+        if (!employeeName) { alert('يرجى اختيار اسم الموظف'); return; }
         exchangeCase = (exchangeCase || '').trim();
         if (!exchangeCase) { alert('يرجى اختيار حالة الصرف'); return; }
         document.getElementById('searchBox').value = invoiceNumbers;
@@ -261,6 +263,7 @@
             '&invoiceNumbers=' + encodeURIComponent(invoiceNumbers) +
             '&exchangeCase=' + encodeURIComponent(exchangeCase) +
             '&finalizeExchangeDate=' + encodeURIComponent(finalizeExchangeDate) +
+            '&employeeName=' + encodeURIComponent(employeeName) +
             '&invoiceExchangeValue=' + encodeURIComponent(invoiceExchangeValue);
 
         window.location.href = url;

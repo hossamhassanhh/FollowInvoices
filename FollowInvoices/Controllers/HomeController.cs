@@ -928,7 +928,7 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
             return View();
         }
         [HttpGet]
-        public IActionResult ExecuteFinalizeExchange(string vendorName, string invoiceNumbers, string exchangeCase, string finalizeExchangeDate, string invoiceExchangeValue)
+        public IActionResult ExecuteFinalizeExchange(string vendorName, string invoiceNumbers, string exchangeCase, string finalizeExchangeDate, string invoiceExchangeValue, string employeeName = "")
         {
             try
             {
@@ -995,8 +995,13 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                                 }
                             }
                         }
-                        // Create the update query with parameters to prevent SQL injection
-                        string insertQuery = @"UPDATE InvoiceDetails SET FinalizeExchangeCase = @ExchangeCase, FinalizeExchangeDate = @FinalizeExchangeDate, InvoiceExchangeValue = @InvoiceExchangeValue WHERE LTRIM(RTRIM(VendorName)) = @VendorName and LTRIM(RTRIM(InvoiceNumber)) = @InvoiceNumber";
+                        // Create the update query with parameters to prevent SQL injection.
+                        // The employee name entered on the screen is saved when provided.
+                        string trimmedEmployeeName = (employeeName ?? string.Empty).Trim();
+                        string employeeColumn = string.IsNullOrWhiteSpace(trimmedEmployeeName)
+                            ? string.Empty
+                            : ", EmployeeName = @EmployeeName";
+                        string insertQuery = @"UPDATE InvoiceDetails SET FinalizeExchangeCase = @ExchangeCase, FinalizeExchangeDate = @FinalizeExchangeDate, InvoiceExchangeValue = @InvoiceExchangeValue" + employeeColumn + @" WHERE LTRIM(RTRIM(VendorName)) = @VendorName and LTRIM(RTRIM(InvoiceNumber)) = @InvoiceNumber";
 
                         // Execute the update query using a parameterized SqlCommand
                         using (SqlCommand command = new SqlCommand(insertQuery, connection))
@@ -1007,6 +1012,10 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                             command.Parameters.AddWithValue("@ExchangeCase", DbValue(exchangeCase));
                             command.Parameters.AddWithValue("@FinalizeExchangeDate", DbValue(finalizeExchangeDate));
                             command.Parameters.AddWithValue("@InvoiceExchangeValue", DbValue(invoiceExchangeValue));
+                            if (!string.IsNullOrWhiteSpace(trimmedEmployeeName))
+                            {
+                                command.Parameters.AddWithValue("@EmployeeName", trimmedEmployeeName);
+                            }
 
                             command.ExecuteNonQuery();
                         }
