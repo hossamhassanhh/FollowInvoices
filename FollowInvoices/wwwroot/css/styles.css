@@ -1053,7 +1053,7 @@ footer {
 }
 /* Searchable dropdowns (Select2) */
 .select2-container {
-    width: 100% !important;
+    width: auto;
     max-width: 100%;
     min-width: 0;
 }
@@ -2235,4 +2235,11 @@ h2:not(#site-header-inner h2)::after {
     .task-card {
         min-height: 92px;
     }
+}
+
+/* Dropdown menus fit their displayed text: native selects size to their
+   content; Select2 containers are fitted by searchable-dropdowns.js */
+.input-wrapper select {
+    width: auto;
+    max-width: 100%;
 }

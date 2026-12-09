@@ -41,6 +41,49 @@
         return normalizeSearchText(data.text).indexOf(normalizeSearchText(params.term)) !== -1 ? data : null;
     }
 
+    // Size a Select2 dropdown to its displayed text (selected value or
+    // placeholder), clamped to its parent width. The popup itself uses
+    // dropdownAutoWidth so long options remain fully readable.
+    var measureCanvas = null;
+    function measureTextWidth(text, font) {
+        if (!measureCanvas) {
+            measureCanvas = document.createElement('canvas');
+        }
+        var ctx = measureCanvas.getContext('2d');
+        ctx.font = font;
+        return ctx.measureText(text).width;
+    }
+
+    function fitSelectWidth($select) {
+        if (!$select || !$select.hasClass('select2-hidden-accessible')) {
+            return;
+        }
+        var $container = $select.next('.select2-container');
+        if (!$container.length) {
+            $container = $select.siblings('.select2-container').first();
+        }
+        if (!$container.length) {
+            return;
+        }
+        var $rendered = $container.find('.select2-selection__rendered');
+        var text = ($rendered.text() || '').trim() || ($select.find('option:selected').text() || '').trim();
+        var style = $rendered.length ? window.getComputedStyle($rendered[0]) : window.getComputedStyle($select[0]);
+        var font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+        var parentWidth = $select.parent().width() || 0;
+        var width = Math.ceil(measureTextWidth(text, font)) + 54;
+        width = Math.max(150, width);
+        if (parentWidth) {
+            width = Math.min(width, parentWidth);
+        }
+        $container.css('width', width + 'px');
+    }
+
+    function fitAllSelectWidths() {
+        $('select.select2-hidden-accessible').each(function () {
+            fitSelectWidth($(this));
+        });
+    }
+
     function isNoSearch($select) {
         return $select.data('no-search') === true || $select.attr('data-no-search') === 'true';
     }
@@ -57,12 +100,17 @@
 
     function initSelect(select) {
         var $select = $(select);
-        if (!$select.is('select') || isNoSearch($select) || $select.hasClass('select2-hidden-accessible')) {
+        if (!$select.is('select') || isNoSearch($select)) {
+            return;
+        }
+        if ($select.hasClass('select2-hidden-accessible')) {
+            fitSelectWidth($select);
             return;
         }
 
         $select.select2({
             width: '100%',
+            dropdownAutoWidth: true,
             minimumResultsForSearch: 0,
             allowClear: !$select.prop('required') && !$select.prop('disabled'),
             placeholder: placeholderFor($select),
@@ -72,6 +120,11 @@
                 searching: function () { return searchingText; }
             }
         });
+
+        $select.off('change.fitWidth').on('change.fitWidth', function () {
+            setTimeout(function () { fitSelectWidth($select); }, 0);
+        });
+        fitSelectWidth($select);
     }
 
     function initAll(root) {
@@ -115,6 +168,18 @@
 
     $(function () {
         initAll(document);
+        if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(function () { fitAllSelectWidths(); });
+        }
+    });
+
+    // Refit after viewport changes so fitted widths stay within their cells.
+    var fitResizeTimer = null;
+    $(window).on('resize', function () {
+        if (fitResizeTimer) {
+            clearTimeout(fitResizeTimer);
+        }
+        fitResizeTimer = setTimeout(fitAllSelectWidths, 180);
     });
 
     // Keep dropdowns searchable when vendors/invoices/options are loaded dynamically.
