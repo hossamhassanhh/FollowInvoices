@@ -256,6 +256,15 @@
     <script src="/js/jquery-3.7.1.min.js"></script>
     <script src="/js/select2.min.js"></script>
     <script src="/js/searchable-dropdowns.js"></script>
+    <script>
+        // Mouse-wheel scrolling must never change a numeric (money) value.
+        document.addEventListener('wheel', function (e) {
+            var target = e.target;
+            if (target && target.matches && target.matches('input[type="number"]')) {
+                e.preventDefault();
+            }
+        }, { passive: false });
+    </script>
     @RenderSection("Scripts", required: false)
 </body>
 </html>
