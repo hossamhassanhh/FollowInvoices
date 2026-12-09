@@ -107,7 +107,7 @@
     </div>
     <div class="input-wrapper span-2">
         <label for="invoice-number">رقم الفاتورة</label>
-        <div class="div-container">
+        <div class="div-container invoice-actions">
             <input type="text" id="invoice-number" list="invoice-number-list" placeholder="اكتب رقم فاتورة جديد أو اختر من القائمة" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="unicode-bidi: plaintext;" required>
             <datalist id="invoice-number-list"></datalist>
             <button class="btn" onclick="updateInvoiceData()">استعلام</button>
@@ -120,11 +120,11 @@
     <section class="form-section">
         <h3 class="form-section-title"><span class="section-num">3</span>المبالغ والعملات</h3>
         <div class="form-grid-inner">
-    <div class="input-wrapper span-4">
+    <div class="input-wrapper span-5">
         <label for="invoice-value-1">مبلغ الفاتورة ١</label>
         <input id="invoice-value-1" type="number" placeholder="0.00" inputmode="decimal" min="0" step="any" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
     </div>
-    <div class="input-wrapper span-3">
+    <div class="input-wrapper span-4">
         <label for="currency-1">العملة ١</label>
         <select id="currency-1" required>
             <option value="" selected></option>
@@ -142,7 +142,7 @@
         <label for="invoice-value-2">مبلغ الفاتورة ٢</label>
         <input id="invoice-value-2" type="number" placeholder="0.00" inputmode="decimal" min="0" step="any" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
     </div>
-    <div class="input-wrapper span-3">
+    <div class="input-wrapper span-4">
         <label for="currency-2">العملة ٢</label>
         <select id="currency-2" required>
             <option value="" selected></option>
@@ -203,7 +203,7 @@
         <input class="input" type="date" id="to-requester-date" lang="ar">
     </div>
 
-    <div class="input-wrapper span-3">
+    <div class="input-wrapper span-4">
         <label for="back-to-vendor">ارجاع فاتورة للمورد</label>
         <select id="back-to-vendor">
             <option value="" selected></option>

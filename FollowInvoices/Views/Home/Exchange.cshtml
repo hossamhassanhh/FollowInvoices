@@ -15,7 +15,7 @@
     </div>
     <div class="input-wrapper span-2">
         <label for="searchBox">رقم الفاتورة</label>
-        <div class="div-container">
+        <div class="div-container invoice-actions">
             <div class="dropdown">
                 <input type="text" id="searchBox" placeholder="ابحث برقم الفاتورة أو اختر من القائمة" required onclick="toggleDropdown()" onkeyup="filterOptions()" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
                 <div class="dropdown-content" id="dropdownContent"></div>
@@ -106,12 +106,7 @@
             <option value="درهم اماراتي">درهم اماراتي</option>
         </select>
     </div>
-        </div>
-    </section>
-    <section class="form-section">
-        <h3 class="form-section-title"><span class="section-num">3</span>المتابعة</h3>
-        <div class="form-grid-inner">
-    <div class="input-wrapper span-3">
+    <div class="input-wrapper span-4">
         <label for="back-to-requester">ارجاع الي الجهة الطالبة</label>
         <select id="back-to-requester" required>
             <option value="" selected></option>
@@ -119,17 +114,22 @@
             <option value="نعم">نعم</option>
         </select>
     </div>
+        </div>
+    </section>
+    <section class="form-section">
+        <h3 class="form-section-title"><span class="section-num">3</span>المتابعة</h3>
+        <div class="form-grid-inner">
     <div class="input-wrapper span-4" id="to-requester-div" style="display: none;">
         <label>تاريخ الارجاع للجهة الطالبة</label>
         <input class="input" type="date" id="to-requester-date" lang="ar">
     </div>
 
-    <div class="input-wrapper span-4">
+    <div class="input-wrapper span-6">
         <label>موقع مدخل الفاتورة</label>
         <input class="input" type="text" id="area" lang="ar" disabled>
     </div>
 
-    <div class="input-wrapper span-4">
+    <div class="input-wrapper span-6">
         <label>اسم مدخل الفاتورة</label>
         <input class="input" type="text" id="invoice-entree" lang="ar" disabled>
     </div>

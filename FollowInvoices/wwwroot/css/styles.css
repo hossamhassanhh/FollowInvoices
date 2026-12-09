@@ -2255,6 +2255,20 @@ h2:not(#site-header-inner h2)::after {
     max-width: 360px;
 }
 
+/* Invoice rows: input + actions start at the right edge, aligned with labels */
+.invoice-actions {
+    justify-content: flex-start;
+}
+
+.invoice-actions .dropdown {
+    flex: 0 0 360px;
+    max-width: 100%;
+}
+
+.invoice-actions #searchBox {
+    width: 100%;
+}
+
 /* ===== Design v5 (enhancements): sectioned input forms ===== */
 .form-container.form-grid:has(> .form-section) {
     display: block;
