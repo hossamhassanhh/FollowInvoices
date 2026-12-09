@@ -252,7 +252,7 @@
     // Listen for changes in the dropdown
     select.addEventListener('change', function () {
         if (this.value === "نعم") {
-            dateDiv.style.display = 'flex'; // show div (row layout)
+            dateDiv.style.display = 'block'; // show div
         } else {
             dateDiv.style.display = 'none'; // hide div
             document.getElementById('to-vendor-date').value = ''; // optional: clear date
@@ -680,7 +680,7 @@
                     if (sendToVendorDate) {
                         setElementValue('back-to-vendor', 'نعم');
                         setElementValue('to-vendor-date', sendToVendorDate);
-                        document.getElementById('to-vendor-div').style.display = 'flex';
+                        document.getElementById('to-vendor-div').style.display = 'block';
                     } else {
                         setElementValue('back-to-vendor', 'لا');
                         setElementValue('to-vendor-date', '');
