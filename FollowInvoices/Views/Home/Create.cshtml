@@ -245,6 +245,8 @@
     const invoiceNumber = document.getElementById('invoice-number');
     let loadedInvoiceKey = '';
     const initialIsoNumber = (document.getElementById('iso-number')?.value || '').trim();
+    fitInvoiceNumberWidth();
+    window.addEventListener('resize', fitInvoiceNumberWidth);
 
     function EmptyField(elementId) {
         var element = document.getElementById(elementId);
@@ -319,6 +321,7 @@
             invoiceElement.value = '';
             invoiceElement.focus();
         }
+        fitInvoiceNumberWidth();
     }
 
     function getElementValue(elementId) {
@@ -517,6 +520,27 @@
     // Keep the invoice number an editable text field (so a NEW invoice can
     // be entered under an existing ISO/vendor), with existing invoice
     // numbers offered as datalist suggestions.
+    // Size the invoice-number box to its content (it shares the row with
+    // the action buttons, so it must not stretch full width).
+    function fitInvoiceNumberWidth() {
+        const input = document.getElementById('invoice-number');
+        if (!input) return;
+        if (!input.dataset.fitBound) {
+            input.dataset.fitBound = '1';
+            input.addEventListener('input', fitInvoiceNumberWidth);
+        }
+        const text = input.value || input.placeholder || '';
+        const style = window.getComputedStyle(input);
+        const canvas = fitInvoiceNumberWidth._canvas || (fitInvoiceNumberWidth._canvas = document.createElement('canvas'));
+        const ctx = canvas.getContext('2d');
+        ctx.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+        const measured = Math.ceil(ctx.measureText(text).width) + 34;
+        const parentWidth = input.parentElement ? input.parentElement.clientWidth : 0;
+        let width = Math.max(190, Math.min(460, measured));
+        if (parentWidth) width = Math.min(width, parentWidth);
+        input.style.width = width + 'px';
+    }
+
     function setInvoiceNumberChoices(invoiceNumbers) {
         let invoiceInput = document.getElementById('invoice-number');
         if (!invoiceInput) return null;
@@ -549,6 +573,7 @@
             option.value = v;
             list.appendChild(option);
         });
+        fitInvoiceNumberWidth();
         return invoiceInput;
     }
 

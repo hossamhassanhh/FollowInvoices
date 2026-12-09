@@ -2243,3 +2243,14 @@ h2:not(#site-header-inner h2)::after {
     width: auto;
     max-width: 100%;
 }
+
+/* Invoice-number boxes fit their content instead of stretching full width */
+#invoice-number {
+    flex: 0 1 auto;
+    width: 220px;
+    max-width: 100%;
+}
+
+#searchBox {
+    max-width: 360px;
+}
