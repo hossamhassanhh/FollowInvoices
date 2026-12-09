@@ -1879,7 +1879,7 @@ h2:not(#site-header-inner h2)::after {
 
 /* --- Forms & buttons --- */
 .form-container {
-    width: min(760px, calc(100% - 28px));
+    width: min(620px, calc(100% - 28px));
     border: 1px solid var(--line);
     border-top: 4px solid var(--brand);
     border-radius: 18px;
@@ -2049,15 +2049,21 @@ h2:not(#site-header-inner h2)::after {
 /* ===== Design v4 (enhancements): responsive form grid & breakpoints ===== */
 .form-container.form-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px 18px;
+    grid-template-columns: repeat(12, 1fr);
+    gap: 16px 14px;
     width: min(880px, calc(100% - 28px));
 }
 
 .form-container.form-grid > .input-wrapper {
+    grid-column: span 6;
     margin-bottom: 0;
     min-width: 0;
 }
+
+.form-container.form-grid > .span-3 { grid-column: span 3; }
+.form-container.form-grid > .span-4 { grid-column: span 4; }
+.form-container.form-grid > .span-5 { grid-column: span 5; }
+.form-container.form-grid > .span-8 { grid-column: span 8; }
 
 .form-container.form-grid > .span-2,
 .form-container.form-grid > .button-container {
@@ -2066,6 +2072,11 @@ h2:not(#site-header-inner h2)::after {
 
 .task-card-featured {
     grid-column: 1 / -1;
+}
+
+/* Report filter cards: narrower, sized to their few fields */
+.report-title + .form-container {
+    width: min(540px, calc(100% - 28px));
 }
 
 .task-card:focus-visible {
@@ -2129,6 +2140,10 @@ h2:not(#site-header-inner h2)::after {
         grid-template-columns: 1fr;
         width: calc(100% - 24px);
         padding: 20px 16px;
+    }
+
+    .form-container.form-grid > .input-wrapper {
+        grid-column: 1 / -1;
     }
 
     .form-container .button-container {

@@ -17,7 +17,7 @@
             <button class="btn" onclick="updateInvoiceData()">استعلام</button>
         </div>        
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="employee-name">يرجي ادخال اسم الموظف</label>
         <select id="employee-name" disabled>
             @{ var employees = (ViewBag.Employees ?? FollowInvoices.Models.EmployeeDirectory.CairoEmployees); }
@@ -28,11 +28,11 @@
             }
 </select>
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="exchange-number">رقم الصرف</label>
         <input type="text" id="exchange-number" disabled>
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="exchange-case">اختر حالة الصرف</label>
         <div class="div-container">
             <select id="exchange-case" required>
@@ -52,15 +52,15 @@
             @* <button class="btn" onclick="EmptyField('exchange-case')">حالة صرف جديدة</button> *@
         </div>        
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label>تاريخ انهاء الصرف</label>
         <input type="date" id="finalize-exchange-date" required>
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="invoice-value">المبلغ</label>
         <input type="number" inputmode="decimal" min="0" step="any" id="invoice-value" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="currency">العملة</label>
         <select id="currency">
             <option value="" selected></option>

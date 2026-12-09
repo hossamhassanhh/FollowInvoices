@@ -80,11 +80,11 @@
             @* <button class="btn" onclick="EmptyField('exchange-case')">حالة صرف جديدة</button> *@
         </div>
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-3">
         <label for="invoice-value">مبلغ طلب الصرف</label>
         <input type="number" inputmode="decimal" min="0" step="any" id="invoice-value" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-3">
         <label for="currency">العملة</label>
         <select id="currency" required>
             <option value="" selected></option>
@@ -98,7 +98,7 @@
             <option value="درهم اماراتي">درهم اماراتي</option>
         </select>
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="back-to-requester">ارجاع الي الجهة الطالبة</label>
         <select id="back-to-requester" required>
             <option value="" selected></option>
@@ -106,17 +106,17 @@
             <option value="نعم">نعم</option>
         </select>
     </div>
-    <div class="input-wrapper" id="to-requester-div" style="display: none;">
+    <div class="input-wrapper span-4" id="to-requester-div" style="display: none;">
         <label>تاريخ الارجاع للجهة الطالبة</label>
         <input class="input" type="date" id="to-requester-date" lang="ar">
     </div>
 
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label>موقع مدخل الفاتورة</label>
         <input class="input" type="text" id="area" lang="ar" disabled>
     </div>
 
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label>اسم مدخل الفاتورة</label>
         <input class="input" type="text" id="invoice-entree" lang="ar" disabled>
     </div>
