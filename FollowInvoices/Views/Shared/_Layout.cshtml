@@ -12,6 +12,9 @@
 
     <link rel='stylesheet' id='wp-block-library-css' href='/css/styles.css' media='all' />
     <link rel="stylesheet" href="/css/select2.min.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
     <style>
         body {
@@ -198,32 +201,32 @@
         <div id="wrap" class="clr">
             <header id="site-header">
                 <div id="site-header-inner">
-                    <div id="site-logo">
-                        <div id="site-logo-inner">
-                            <a href="/Home/Index" class="custom-logo-link" rel="home" aria-current="page">
-                                <img width="670" height="404" src="/Images/pms-logo.png"
-                                    class="custom-logo" alt="PMS Follow Invoices" decoding="async"
-                                    fetchpriority="high"
-                                    sizes="(max-width: 670px) 100vw, 670px" />
-                            </a>
+                    <div class="brand-lockup">
+                        <a href="/Home/Index" class="custom-logo-link" rel="home" aria-label="الصفحة الرئيسية">
+                            <img src="/Images/pms-logo.png" class="custom-logo" alt="PMS" decoding="async" fetchpriority="high" />
+                        </a>
+                        <span class="brand-divider" aria-hidden="true"></span>
+                        <div class="brand-text">
+                            <span class="brand-name">شركة خدمات البترول البحرية</span>
+                            <span class="brand-tag">نظام متابعة الفواتير</span>
                         </div>
                     </div>
-
-                    <h2>شركة خدمات البترول البحرية</h2>
 
                     <nav class="user-bar" aria-label="حساب المستخدم">
                         @if (User.Identity.IsAuthenticated)
                         {
-                            <span class="welcome">مرحباً، @User.Identity.Name!</span>
-                            <a asp-controller="Account" asp-action="ChangePasswordView" class="nav-link">تغيير
-                                الرقم السري</a>
-                            <a asp-controller="Account" asp-action="Logout"
-                                class="nav-link">تسجيل الخروج</a>
+                            var displayName = User.Identity.Name ?? string.Empty;
+                            var initial = string.IsNullOrWhiteSpace(displayName) ? "؟" : displayName.Trim().Substring(0, 1);
+                            <span class="welcome">
+                                <span class="user-avatar" aria-hidden="true">@initial</span>
+                                <span class="welcome-text">مرحباً، @displayName</span>
+                            </span>
+                            <a asp-controller="Account" asp-action="ChangePasswordView" class="nav-link">تغيير الرقم السري</a>
+                            <a asp-controller="Account" asp-action="Logout" class="nav-link nav-logout">تسجيل الخروج</a>
                         }
                         else
                         {
-                            <a asp-controller="Account" asp-action="Login"
-                                class="nav-link">تسجيل الدخول</a>
+                            <a asp-controller="Account" asp-action="Login" class="nav-link">تسجيل الدخول</a>
                         }
                     </nav>
                 </div>
