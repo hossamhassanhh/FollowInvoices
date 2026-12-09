@@ -70,7 +70,7 @@
     <section class="form-section">
         <h3 class="form-section-title"><span class="section-num">2</span>المورد والفاتورة</h3>
         <div class="form-grid-inner">
-    <div class="input-wrapper span-2">
+    <div class="input-wrapper span-6">
         <label for="vendorSearch">المورد</label>
         <div class="custom-select-container" id="vendor-container">
             @if (!string.IsNullOrEmpty(ViewBag.VendorName))
@@ -101,6 +101,10 @@
         
     </div>
     
+    <div class="input-wrapper span-6">
+        <label for="po-number">رقم امر التوريد</label>
+        <input type="text" id="po-number" placeholder="مثال: 4500123456" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+    </div>
     <div class="input-wrapper span-2">
         <label for="invoice-number">رقم الفاتورة</label>
         <div class="div-container">
@@ -114,12 +118,8 @@
         </div>
     </section>
     <section class="form-section">
-        <h3 class="form-section-title"><span class="section-num">3</span>أمر التوريد والمبالغ</h3>
+        <h3 class="form-section-title"><span class="section-num">3</span>المبالغ والعملات</h3>
         <div class="form-grid-inner">
-    <div class="input-wrapper span-5">
-        <label for="po-number">رقم امر التوريد</label>
-        <input type="text" id="po-number" placeholder="مثال: 4500123456" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-    </div>
     <div class="input-wrapper span-4">
         <label for="invoice-value-1">مبلغ الفاتورة ١</label>
         <input id="invoice-value-1" type="number" placeholder="0.00" inputmode="decimal" min="0" step="any" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
@@ -169,7 +169,7 @@
         <label for="invoice-receipt-date">تاريخ استلام الفاتورة</label>
         <input class="input" type="date" id="invoice-receipt-date" lang="ar" required>
     </div>   
-    <div class="input-wrapper span-8">
+    <div class="input-wrapper span-4">
         <label for="requester">الجهة الطالبة</label>
         <select id="requester" required>
             <option value="" selected></option>
@@ -203,7 +203,7 @@
         <input class="input" type="date" id="to-requester-date" lang="ar">
     </div>
 
-    <div class="input-wrapper span-4">
+    <div class="input-wrapper span-3">
         <label for="back-to-vendor">ارجاع فاتورة للمورد</label>
         <select id="back-to-vendor">
             <option value="" selected></option>
@@ -265,8 +265,6 @@
     const invoiceNumber = document.getElementById('invoice-number');
     let loadedInvoiceKey = '';
     const initialIsoNumber = (document.getElementById('iso-number')?.value || '').trim();
-    fitInvoiceNumberWidth();
-    window.addEventListener('resize', fitInvoiceNumberWidth);
 
     function EmptyField(elementId) {
         var element = document.getElementById(elementId);
@@ -341,7 +339,6 @@
             invoiceElement.value = '';
             invoiceElement.focus();
         }
-        fitInvoiceNumberWidth();
     }
 
     function getElementValue(elementId) {
@@ -540,27 +537,6 @@
     // Keep the invoice number an editable text field (so a NEW invoice can
     // be entered under an existing ISO/vendor), with existing invoice
     // numbers offered as datalist suggestions.
-    // Size the invoice-number box to its content (it shares the row with
-    // the action buttons, so it must not stretch full width).
-    function fitInvoiceNumberWidth() {
-        const input = document.getElementById('invoice-number');
-        if (!input) return;
-        if (!input.dataset.fitBound) {
-            input.dataset.fitBound = '1';
-            input.addEventListener('input', fitInvoiceNumberWidth);
-        }
-        const text = input.value || input.placeholder || '';
-        const style = window.getComputedStyle(input);
-        const canvas = fitInvoiceNumberWidth._canvas || (fitInvoiceNumberWidth._canvas = document.createElement('canvas'));
-        const ctx = canvas.getContext('2d');
-        ctx.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
-        const measured = Math.ceil(ctx.measureText(text).width) + 34;
-        const parentWidth = input.parentElement ? input.parentElement.clientWidth : 0;
-        let width = Math.max(190, Math.min(460, measured));
-        if (parentWidth) width = Math.min(width, parentWidth);
-        input.style.width = width + 'px';
-    }
-
     function setInvoiceNumberChoices(invoiceNumbers) {
         let invoiceInput = document.getElementById('invoice-number');
         if (!invoiceInput) return null;
@@ -593,7 +569,6 @@
             option.value = v;
             list.appendChild(option);
         });
-        fitInvoiceNumberWidth();
         return invoiceInput;
     }
 

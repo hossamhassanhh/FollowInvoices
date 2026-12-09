@@ -1053,7 +1053,7 @@ footer {
 }
 /* Searchable dropdowns (Select2) */
 .select2-container {
-    width: auto;
+    width: 100% !important;
     max-width: 100%;
     min-width: 0;
 }
@@ -2244,10 +2244,10 @@ h2:not(#site-header-inner h2)::after {
     max-width: 100%;
 }
 
-/* Invoice-number boxes fit their content instead of stretching full width */
+/* Invoice-number box: fixed content-sized width, inline with its buttons */
 #invoice-number {
     flex: 0 1 auto;
-    width: 220px;
+    width: 320px !important;
     max-width: 100%;
 }
 

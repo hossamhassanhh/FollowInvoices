@@ -7,7 +7,7 @@
     <section class="form-section">
         <h3 class="form-section-title"><span class="section-num">1</span>المورد والفاتورة</h3>
         <div class="form-grid-inner">
-    <div class="input-wrapper span-2">
+    <div class="input-wrapper span-6">
         <label for="vendor-dropdown">المورد</label>
         <select id="vendor-dropdown" required oninput="updateInvoiceNumber()">
             <option value="">اختر المورد</option>
@@ -28,7 +28,7 @@
     <section class="form-section">
         <h3 class="form-section-title"><span class="section-num">2</span>الموظف وبيانات الصرف</h3>
         <div class="form-grid-inner">
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="employee-name">يرجي ادخال اسم الموظف</label>
         <select id="employee-name" required>
             @{ var employees = (ViewBag.Employees ?? FollowInvoices.Models.EmployeeDirectory.CairoEmployees); }
@@ -41,7 +41,7 @@
     </div>
     @if (permittedArea == "alex")
     {
-        <div class="input-wrapper">
+        <div class="input-wrapper span-4">
             <label for="cairo-employee-name">اسم موظف القاهرة</label>
             <select id="cairo-employee-name">
                 <option value="" selected>اختر موظف القاهرة</option>
@@ -51,16 +51,16 @@
                 }
             </select>
         </div>
-        <div class="input-wrapper">
+        <div class="input-wrapper span-4">
             <label for="cairo-receipt-date">تاريخ استلام القاهرة</label>
             <input class="input" type="date" id="cairo-receipt-date" lang="ar">
         </div>
     }
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="exchange-number">رقم الصرف</label>
         <input type="text" id="exchange-number" value="@ViewBag.NextExchangeNumber" disabled>
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="exchange-case">اختر حالة الصرف</label>
         <div class="div-container">
             <select id="exchange-case" required>
@@ -88,11 +88,11 @@
             @* <button class="btn" onclick="EmptyField('exchange-case')">حالة صرف جديدة</button> *@
         </div>
     </div>
-    <div class="input-wrapper span-3">
+    <div class="input-wrapper span-4">
         <label for="invoice-value">مبلغ طلب الصرف</label>
         <input type="number" inputmode="decimal" min="0" step="any" id="invoice-value" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
     </div>
-    <div class="input-wrapper span-3">
+    <div class="input-wrapper span-4">
         <label for="currency">العملة</label>
         <select id="currency" required>
             <option value="" selected></option>
@@ -111,7 +111,7 @@
     <section class="form-section">
         <h3 class="form-section-title"><span class="section-num">3</span>المتابعة</h3>
         <div class="form-grid-inner">
-    <div class="input-wrapper span-4">
+    <div class="input-wrapper span-3">
         <label for="back-to-requester">ارجاع الي الجهة الطالبة</label>
         <select id="back-to-requester" required>
             <option value="" selected></option>
