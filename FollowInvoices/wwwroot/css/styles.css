@@ -1284,3 +1284,18 @@ textarea:focus-visible,
     text-align: right !important;
     unicode-bidi: normal !important;
 }
+
+/* Invoice amount fields: no number step up/down spinner arrows */
+#invoice-value-1::-webkit-outer-spin-button,
+#invoice-value-1::-webkit-inner-spin-button,
+#invoice-value-2::-webkit-outer-spin-button,
+#invoice-value-2::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+#invoice-value-1,
+#invoice-value-2 {
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
