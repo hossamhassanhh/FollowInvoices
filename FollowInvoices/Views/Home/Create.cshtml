@@ -42,8 +42,8 @@
     }
 </style>
 <h2>اضافة فاتورة</h2>
-<div class="form-container">
-    <div class="input-wrapper">
+<div class="form-container form-grid">
+    <div class="input-wrapper span-2">
         <label for="user-name">اسم المستخدم</label>
         <input type="text" id="user-name" value="@User.Identity.Name" disabled/>
     </div>
@@ -62,7 +62,7 @@
             <option value="">اختر المورد</option>
         </select>
     </div> *@
-    <div class="input-wrapper">
+    <div class="input-wrapper span-2">
         <label for="vendorSearch">المورد</label>
         <div class="custom-select-container" id="vendor-container">
             @if (!string.IsNullOrEmpty(ViewBag.VendorName))
@@ -93,7 +93,7 @@
         
     </div>
     
-    <div class="input-wrapper">
+    <div class="input-wrapper span-2">
         <label>رقم الفاتورة</label>
         <div class="div-container">
             <input type="text" id="invoice-number" list="invoice-number-list" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="unicode-bidi: plaintext;" required>
@@ -103,7 +103,7 @@
             <button class="btn" onclick="updateInvoiceNumberByVendor()">عرض فواتير المورد</button>
         </div>
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-2">
         <label for="po-number">رقم امر التوريد</label>
         <input type="text" id="po-number" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
     </div>
@@ -151,7 +151,7 @@
         <label for="invoice-receipt-date">تاريخ استلام الفاتورة</label>
         <input class="input" type="date" id="invoice-receipt-date" lang="ar" required>
     </div>   
-    <div class="input-wrapper">
+    <div class="input-wrapper span-2">
         <label for="requester">الجهة الطالبة</label>
         <select id="requester" required>
             <option value="" selected></option>
@@ -199,7 +199,7 @@
         <input class="input" type="date" id="to-vendor-date" lang="ar">
     </div>
 
-    <div class="input-wrapper">
+    <div class="input-wrapper span-2">
         <label for="area">الموقع</label>
         <select id="area" required>
             <option value="" selected></option>

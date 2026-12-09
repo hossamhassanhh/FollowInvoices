@@ -2045,3 +2045,179 @@ h2:not(#site-header-inner h2)::after {
         grid-template-columns: 1fr;
     }
 }
+
+/* ===== Design v4 (enhancements): responsive form grid & breakpoints ===== */
+.form-container.form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px 18px;
+    width: min(880px, calc(100% - 28px));
+}
+
+.form-container.form-grid > .input-wrapper {
+    margin-bottom: 0;
+    min-width: 0;
+}
+
+.form-container.form-grid > .span-2,
+.form-container.form-grid > .button-container {
+    grid-column: 1 / -1;
+}
+
+.task-card-featured {
+    grid-column: 1 / -1;
+}
+
+.task-card:focus-visible {
+    outline: 3px solid var(--brand);
+    outline-offset: 2px;
+}
+
+/* Large screens: roomier workspace */
+@media (min-width: 1200px) {
+    .home-page,
+    .reports-container {
+        width: min(1180px, calc(100% - 48px));
+    }
+}
+
+/* Tablet: compact header, keep 2-col forms */
+@media (max-width: 1024px) {
+    .brand-tag {
+        display: none;
+    }
+
+    #site-header-inner {
+        padding-inline: 18px;
+    }
+
+    .brand-name {
+        font-size: 0.95rem;
+    }
+}
+
+/* Mobile & small tablet: single-column forms, wrapping actions, stacked header */
+@media (max-width: 768px) {
+    #site-header-inner {
+        flex-wrap: wrap;
+        row-gap: 10px;
+        padding: 10px 14px;
+    }
+
+    .brand-lockup {
+        order: 1;
+    }
+
+    #site-header .user-bar {
+        order: 2;
+        flex: 1 1 auto;
+        flex-direction: row !important;
+        flex-wrap: wrap;
+        align-items: center !important;
+        justify-content: flex-end;
+    }
+
+    .brand-divider {
+        display: none;
+    }
+
+    .brand-name {
+        font-size: 0.92rem;
+    }
+
+    .form-container.form-grid {
+        grid-template-columns: 1fr;
+        width: calc(100% - 24px);
+        padding: 20px 16px;
+    }
+
+    .form-container .button-container {
+        flex-wrap: wrap;
+    }
+
+    .button-container > * {
+        flex: 1 1 150px;
+    }
+
+    .button-container .custom-btn:last-child {
+        flex-basis: 100%;
+    }
+
+    .div-container .btn {
+        flex: 1 1 120px;
+    }
+
+    .task-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .task-card {
+        min-height: 84px;
+    }
+
+    .reports-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .report-search {
+        width: calc(100% - 8px);
+    }
+
+    /* Report table: comfortable touch targets, still scrollable sideways */
+    table#dataTable {
+        font-size: 12px;
+    }
+
+    table#dataTable thead tr.excel-colnames th,
+    table#dataTable tbody td {
+        padding: 7px 8px;
+    }
+
+    table#dataTable .excel-filter {
+        min-width: 104px;
+        min-height: 38px;
+    }
+}
+
+@media (max-width: 480px) {
+    #site-header .user-bar {
+        flex-basis: 100%;
+        justify-content: flex-start;
+    }
+
+    #site-header .nav-link {
+        flex: 1 1 auto;
+        width: auto;
+        text-align: center;
+        padding: 9px 10px;
+        font-size: 0.85rem;
+    }
+
+    .page-title {
+        font-size: 1.35rem !important;
+    }
+
+    .home-page,
+    .reports-container {
+        width: calc(100% - 24px);
+    }
+
+    .input-wrapper input,
+    .input-wrapper select {
+        min-height: 48px;
+        font-size: 16px; /* prevents iOS focus zoom */
+    }
+}
+
+/* Touch devices: bigger sort targets */
+@media (pointer: coarse) {
+    table#dataTable .iso-sort-btn {
+        width: 28px;
+        height: 28px;
+        font-size: 12px;
+    }
+
+    .task-card {
+        min-height: 92px;
+    }
+}

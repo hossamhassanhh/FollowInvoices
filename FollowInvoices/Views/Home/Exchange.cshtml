@@ -3,14 +3,14 @@
 @{
     var permittedArea = (ViewBag.PermittedArea as string ?? "all").Trim().ToLower();
 }
-<div class="form-container">
-    <div class="input-wrapper">
+<div class="form-container form-grid">
+    <div class="input-wrapper span-2">
         <label for="vendor-dropdown">المورد</label>
         <select id="vendor-dropdown" required oninput="updateInvoiceNumber()">
             <option value="">اختر المورد</option>
         </select>
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-2">
         <label>رقم الفاتورة</label>
         <div class="div-container">
             <div class="dropdown">
