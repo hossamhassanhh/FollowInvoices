@@ -153,7 +153,7 @@
       // Listen for any change or input
     backToRequesterSelect.addEventListener('input', function () {
       if (this.value === "نعم") {
-        toRequesterDateDiv.style.display = 'block'; // show div
+        toRequesterDateDiv.style.display = 'flex'; // show div (row layout)
       } else {
         toRequesterDateDiv.style.display = 'none'; // hide div
         document.getElementById('to-requester-date').value = ''; // clear date
@@ -167,7 +167,7 @@
 
     function toggleRequesterDateDiv() {
         if (backToRequesterSelect.value === "نعم") {
-            toRequesterDateDiv.style.display = 'block';
+            toRequesterDateDiv.style.display = 'flex';
         } else {
             toRequesterDateDiv.style.display = 'none';
             toRequesterDateInput.value = '';
