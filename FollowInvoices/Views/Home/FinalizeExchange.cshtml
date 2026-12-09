@@ -1,6 +1,9 @@
 ﻿@{ ViewData["Title"] = "انهاء الصرف"; }
 <h2>انهاء الصرف</h2>
 <div class="form-container form-grid">
+    <section class="form-section">
+        <h3 class="form-section-title"><span class="section-num">1</span>المورد والفاتورة</h3>
+        <div class="form-grid-inner">
     <div class="input-wrapper span-2">
         <label for="vendor-dropdown">المورد</label>
         <select id="vendor-dropdown" required oninput="updateInvoiceNumber()">
@@ -8,15 +11,20 @@
         </select>
     </div>
     <div class="input-wrapper span-2">
-        <label>رقم الفاتورة</label>
+        <label for="searchBox">رقم الفاتورة</label>
         <div class="div-container">
             <div class="dropdown">
-                <input type="text" id="searchBox" placeholder="بحث..." onclick="toggleDropdown()" onkeyup="filterOptions()" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+                <input type="text" id="searchBox" placeholder="ابحث برقم الفاتورة أو اختر من القائمة" required onclick="toggleDropdown()" onkeyup="filterOptions()" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
                 <div class="dropdown-content" id="dropdownContent"></div>
             </div>
             <button class="btn" onclick="updateInvoiceData()">استعلام</button>
         </div>        
     </div>
+        </div>
+    </section>
+    <section class="form-section">
+        <h3 class="form-section-title"><span class="section-num">2</span>بيانات إنهاء الصرف</h3>
+        <div class="form-grid-inner">
     <div class="input-wrapper span-4">
         <label for="employee-name">يرجي ادخال اسم الموظف</label>
         <select id="employee-name" disabled>
@@ -87,6 +95,8 @@
         <label>تاريخ الارسال للجهة الطالبة</label>
         <input class="input" type="date" id="to-requester-date" lang="ar">
     </div> *@
+        </div>
+    </section>
     <div class="button-container">                
         <button class="custom-btn" onclick="RedirectToFinalizeExchangeAction()">تنفيذ</button>
         <button class="custom-btn" onclick="GoToHomePage()">الرجوع إلي القائمة الرئيسية</button>
