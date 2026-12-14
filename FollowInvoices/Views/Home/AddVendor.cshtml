@@ -10,6 +10,39 @@
     <!-- Excel Export Library -->
     <script src="/js/xlsx.full.min.js"></script>
 
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap" rel="stylesheet" />
+    <style>
+        /* Compact scale to match the rest of the app (dev) */
+        body { font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif; }
+        .form-container { width: min(560px, calc(100% - 28px)); border-top: 4px solid #0077b6; padding: 20px 22px; }
+        .form-container .button-container { justify-content: center; }
+        .form-container .custom-btn { background: #0077b6; border-radius: 12px; font-size: .95rem; padding: 11px 26px; box-shadow: 0 6px 16px rgba(0,119,182,.22); }
+        .form-container .custom-btn.btn-secondary { background: #fff; color: #0077b6; border: 1px solid #b9d9ea; box-shadow: none; }
+        .vendors-header { width: min(1120px, calc(100% - 32px)); margin-inline: auto; padding: 20px; border-radius: 18px; }
+        .vendor-title { font-size: 1.25rem; margin-bottom: 14px; }
+        .controls-container { margin: 0 0 14px; gap: 12px; }
+        .search-box { max-width: 340px; }
+        .search-input { padding: 10px 14px 10px 42px; min-height: 44px; border-radius: 999px; font-size: .95rem; }
+        .search-icon { right: auto; left: 14px; display: grid; place-items: center; }
+        .search-icon svg { width: 18px; height: 18px; display: block; }
+        .export-btn { padding: 9px 16px; font-size: .9rem; border-radius: 10px; font-family: inherit; }
+        .export-btn svg { width: 16px; height: 16px; display: block; }
+        .export-icon { font-size: 0; display: inline-grid; place-items: center; }
+        .vendors-count { font-size: .92rem; padding: 10px 14px; margin: 0 0 16px; }
+        .vendor-list { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin: 0; }
+        .vendor-card { padding: 16px 14px 14px; border-radius: 14px; }
+        .vendor-icon { font-size: 0; width: 42px; height: 42px; margin-bottom: 10px; border-radius: 12px; background: #eaf3fa; color: #0077b6; display: grid; place-items: center; }
+        .vendor-icon svg { width: 22px; height: 22px; display: block; }
+        .vendor-name { font-size: 1rem; margin: 8px 0; }
+        .vendor-actions { margin-top: 10px; }
+        .action-btn { font-size: 0; width: 34px; height: 34px; border-radius: 9px; }
+        .action-btn svg { width: 18px; height: 18px; display: block; }
+        .edit-btn svg { color: #b7791f; }
+        .delete-btn svg { color: #c81e1e; }
+        .warning-icon { font-size: 0; width: 48px; height: 48px; margin: 0 auto 12px; border-radius: 14px; background: #fdecec; color: #c81e1e; display: grid; place-items: center; }
+        .warning-icon svg { width: 24px; height: 24px; display: block; }
+        .dialog-body .form-input { min-height: 44px; font-size: 1rem; }
+    </style>
     <!-- PDF Export Libraries -->
     @* <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script> *@
     <script src="/js/jspdf.plugin.autotable.min.js"></script>
@@ -606,19 +639,19 @@
             <div class="controls-container">
                 <div class="search-box">
                     <input type="text" id="vendor-search" placeholder="ابحث باسم المورد..." class="search-input">
-                    <span class="search-icon">🔍</span>
+                    <span class="search-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg></span>
                 </div>
                 <div class="export-buttons">
                     <button class="export-btn excel-btn" onclick="exportToExcel()">
-                        <span class="export-icon">📊</span>
+                        <span class="export-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18M9 9v12M15 9v12" /></svg></span>
                         تصدير Excel
                     </button>
                     <button class="export-btn pdf-btn" onclick="exportToPDF()">
-                        <span class="export-icon">📄</span>
+                        <span class="export-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z" /><path d="M15 3v4h4" /></svg></span>
                         تصدير PDF
                     </button>
                     <button class="export-btn print-btn" onclick="printVendors()">
-                        <span class="export-icon">🖨️</span>
+                        <span class="export-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 8V3h10v5" /><rect x="3" y="8" width="18" height="8" rx="2" /><path d="M7 14h10v7H7z" /></svg></span>
                         طباعة
                     </button>
                 </div>
@@ -627,21 +660,21 @@
             <div class="vendors-count" id="vendors-count">
                 إجمالي الموردين: <span>@Model.Count</span>
             </div>
-        </div>
 
         <div class="vendor-list" id="vendor-list">
             @foreach (var vendor in Model)
             {
                 <div class="vendor-card" data-id="@vendor.Id" data-vendorname="@vendor.VendorName">
-                    <div class="vendor-icon">🏷️</div>
+                    <div class="vendor-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16" /><path d="M16 9h3a1 1 0 0 1 1 1v11" /><path d="M2 21h20" /><path d="M8 7h2v2H8zM12 7h2v2h-2zM8 12h2v2H8zM12 12h2v2h-2z" /></svg></div>
                     <div class="vendor-id">@vendor.Id</div>
                     <div class="vendor-name">@vendor.VendorName</div>
                     <div class="vendor-actions">
-                        <button class="action-btn edit-btn" onclick="event.stopPropagation(); openEditDialog('@vendor.Id', '@vendor.VendorName')">✏️</button>
-                        <button class="action-btn delete-btn" onclick="event.stopPropagation(); openDeleteDialog('@vendor.Id', '@vendor.VendorName')">🗑️</button>
+                        <button class="action-btn edit-btn" title="تعديل" onclick="event.stopPropagation(); openEditDialog('@vendor.Id', '@vendor.VendorName')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z" /></svg></button>
+                        <button class="action-btn delete-btn" title="حذف" onclick="event.stopPropagation(); openDeleteDialog('@vendor.Id', '@vendor.VendorName')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16" /><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13" /><path d="M10 11v6M14 11v6" /></svg></button>
                     </div>
                 </div>
             }
+        </div>
         </div>
     }
     else
@@ -680,7 +713,7 @@
             <div class="dialog-body">
                 <input type="hidden" id="delete-vendor-id">
                 <div class="warning-message">
-                    <div class="warning-icon">⚠️</div>
+                    <div class="warning-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3L2 20h20z" /><path d="M12 10v4M12 17.5v.01" /></svg></div>
                     <p>هل أنت متأكد من أنك تريد حذف المورد <strong id="delete-vendor-name-text"></strong>؟</p>
                     <p class="warning-note">هذا الإجراء لا يمكن التراجع عنه.</p>
                 </div>
