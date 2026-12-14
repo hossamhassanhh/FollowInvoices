@@ -2428,3 +2428,22 @@ h2:not(#site-header-inner h2)::after {
     width: 20px;
     height: 20px;
     display: block;
+}
+
+/* Button text always fits its frame: buttons size to their label, never wrap */
+.custom-btn,
+.btn {
+    width: auto;
+    white-space: nowrap;
+}
+
+.div-container .btn {
+    flex: 0 0 auto;
+}
+
+@media (max-width: 768px) {
+    .div-container .btn {
+        flex: 1 1 auto;
+        white-space: normal;
+    }
+}
