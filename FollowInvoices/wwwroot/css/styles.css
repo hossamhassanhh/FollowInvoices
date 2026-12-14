@@ -1970,6 +1970,7 @@ h2:not(#site-header-inner h2)::after {
     z-index: 20;
     margin-top: 26px;
     padding: 12px;
+    justify-content: center;
     background: rgba(255, 255, 255, 0.96);
     backdrop-filter: blur(8px);
     border: 1px solid var(--line);
@@ -2450,7 +2451,7 @@ h2:not(#site-header-inner h2)::after {
 
 /* Narrow report cards: buttons fit their labels on one line inside the card */
 .report-title + .form-container .button-container {
-    justify-content: flex-start;
+    justify-content: center;
     gap: 8px;
 }
 
