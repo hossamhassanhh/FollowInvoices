@@ -2447,3 +2447,24 @@ h2:not(#site-header-inner h2)::after {
         white-space: normal;
     }
 }
+
+/* Narrow report cards: buttons fit their labels on one line inside the card */
+.report-title + .form-container .button-container {
+    justify-content: flex-start;
+    gap: 8px;
+}
+
+.report-title + .form-container .custom-btn,
+.report-title + .form-container .btn {
+    font-size: 0.82rem;
+    padding: 8px 12px;
+    min-height: 40px;
+}
+
+@media (max-width: 480px) {
+    .report-title + .form-container .custom-btn,
+    .report-title + .form-container .btn {
+        font-size: 0.74rem;
+        padding: 8px 8px;
+    }
+}
