@@ -1,6 +1,0 @@
-HTTP/1.1 302 Found
-Content-Length: 0
-Date: Sun, 22 Nov 2026 08:00:42 GMT
-Server: Kestrel
-Location: http://localhost:5090/Account/Login?ReturnUrl=%2FHome%2FExchange
-
