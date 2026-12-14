@@ -1,22 +1,32 @@
-﻿<h2>انهاء الصرف</h2>
-<div class="form-container">
-    <div class="input-wrapper">
+﻿@{ ViewData["Title"] = "انهاء الصرف"; }
+<h2>انهاء الصرف</h2>
+<div class="form-container form-grid">
+    <p class="required-legend"><span class="required-star">*</span> حقل مطلوب</p>
+    <section class="form-section">
+        <h3 class="form-section-title"><span class="section-num">1</span>المورد والفاتورة</h3>
+        <div class="form-grid-inner">
+    <div class="input-wrapper span-6">
         <label for="vendor-dropdown">المورد</label>
         <select id="vendor-dropdown" required oninput="updateInvoiceNumber()">
             <option value="">اختر المورد</option>
         </select>
     </div>
-    <div class="input-wrapper">
-        <label>رقم الفاتورة</label>
-        <div class="div-container">
+    <div class="input-wrapper span-2">
+        <label for="searchBox">رقم الفاتورة</label>
+        <div class="div-container invoice-actions">
             <div class="dropdown">
-                <input type="text" id="searchBox" placeholder="بحث..." onclick="toggleDropdown()" onkeyup="filterOptions()" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+                <input type="text" id="searchBox" placeholder="ابحث برقم الفاتورة أو اختر من القائمة" required onclick="toggleDropdown()" onkeyup="filterOptions()" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
                 <div class="dropdown-content" id="dropdownContent"></div>
             </div>
             <button class="btn" onclick="updateInvoiceData()">استعلام</button>
         </div>        
     </div>
-    <div class="input-wrapper">
+        </div>
+    </section>
+    <section class="form-section">
+        <h3 class="form-section-title"><span class="section-num">2</span>بيانات إنهاء الصرف</h3>
+        <div class="form-grid-inner">
+    <div class="input-wrapper span-4">
         <label for="employee-name">يرجي ادخال اسم الموظف</label>
         <select id="employee-name" required>
             @{ var employees = (ViewBag.Employees ?? FollowInvoices.Models.EmployeeDirectory.CairoEmployees); }
@@ -27,11 +37,11 @@
             }
 </select>
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="exchange-number">رقم الصرف</label>
         <input type="text" id="exchange-number" disabled>
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="exchange-case">اختر حالة الصرف</label>
         <div class="div-container">
             <select id="exchange-case" required>
@@ -51,15 +61,15 @@
             @* <button class="btn" onclick="EmptyField('exchange-case')">حالة صرف جديدة</button> *@
         </div>        
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label>تاريخ انهاء الصرف</label>
         <input type="date" id="finalize-exchange-date" required>
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="invoice-value">المبلغ</label>
         <input type="text" inputmode="decimal" min="0" id="invoice-value" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="currency">العملة</label>
         <select id="currency">
             <option value="" selected></option>
@@ -86,9 +96,10 @@
         <label>تاريخ الارسال للجهة الطالبة</label>
         <input class="input" type="date" id="to-requester-date" lang="ar">
     </div> *@
+        </div>
+    </section>
     <div class="button-container">                
         <button class="custom-btn" onclick="RedirectToFinalizeExchangeAction()">تنفيذ</button>
-        <button class="custom-btn" onclick="RedirectToFinalizeExchangeAction()">تعديل</button>
         <button class="custom-btn" onclick="GoToHomePage()">الرجوع إلي القائمة الرئيسية</button>
     </div>
 </div>

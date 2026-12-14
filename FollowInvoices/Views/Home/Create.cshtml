@@ -1,4 +1,5 @@
-﻿<style>
+@{ ViewData["Title"] = "إضافة فاتورة"; }
+<style>
     .custom-select-container {
     position: relative;
     width: 100%;
@@ -41,16 +42,20 @@
     }
 </style>
 <h2>اضافة فاتورة</h2>
-<div class="form-container">
-    <div class="input-wrapper">
+<div class="form-container form-grid">
+    <p class="required-legend"><span class="required-star">*</span> حقل مطلوب</p>
+    <section class="form-section">
+        <h3 class="form-section-title"><span class="section-num">1</span>بيانات الأيزو والحساب</h3>
+        <div class="form-grid-inner">
+    <div class="input-wrapper span-4">
         <label for="user-name">اسم المستخدم</label>
         <input type="text" id="user-name" value="@User.Identity.Name" disabled/>
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="iso-number">رقم الايزو</label>
         <input type="text" id="iso-number" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" value="@ViewBag.NextIsoNumber" oninput="updateInvoiceNumber()" />
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="iso-date">تاريخ الايزو</label>
         <input type="text" id="iso-date" value="@ViewBag.IsoDate" />
     </div>
@@ -61,7 +66,12 @@
             <option value="">اختر المورد</option>
         </select>
     </div> *@
-    <div class="input-wrapper">
+        </div>
+    </section>
+    <section class="form-section">
+        <h3 class="form-section-title"><span class="section-num">2</span>المورد والفاتورة</h3>
+        <div class="form-grid-inner">
+    <div class="input-wrapper span-6">
         <label for="vendorSearch">المورد</label>
         <div class="custom-select-container" id="vendor-container">
             @if (!string.IsNullOrEmpty(ViewBag.VendorName))
@@ -92,25 +102,31 @@
         
     </div>
     
-    <div class="input-wrapper">
-        <label>رقم الفاتورة</label>
-        <div class="div-container">
-            <input type="text" id="invoice-number" list="invoice-number-list" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="unicode-bidi: plaintext;" required>
+    <div class="input-wrapper span-6">
+        <label for="po-number">رقم امر التوريد</label>
+        <input type="text" id="po-number" placeholder="مثال: 4500123456" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+    </div>
+    <div class="input-wrapper span-2">
+        <label for="invoice-number">رقم الفاتورة</label>
+        <div class="div-container invoice-actions">
+            <input type="text" id="invoice-number" list="invoice-number-list" placeholder="اكتب رقم فاتورة جديد أو اختر من القائمة" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="unicode-bidi: plaintext;" required>
             <datalist id="invoice-number-list"></datalist>
             <button class="btn" onclick="updateInvoiceData()">استعلام</button>
             <button class="btn" onclick="ResetInvoiceData()">ادخال فاتورة جديدة</button>
             <button class="btn" onclick="updateInvoiceNumberByVendor()">عرض فواتير المورد</button>
         </div>
     </div>
-    <div class="input-wrapper">
-        <label for="po-number">رقم امر التوريد</label>
-        <input type="text" id="po-number" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-    </div>
-    <div class="input-wrapper">
+        </div>
+    </section>
+    <section class="form-section">
+        <h3 class="form-section-title"><span class="section-num">3</span>المبالغ والعملات</h3>
+        <div class="form-grid-inner">
+    <div class="input-wrapper span-5">
         <label for="invoice-value-1">مبلغ الفاتورة ١</label>
-        <input id="invoice-value-1" type="text" inputmode="decimal" min="0" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
+<<<<<< HEAD
+        <input id="invoice-value-1" type="text" placeholder="0.00" inputmode="decimal" min="0" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="currency-1">العملة ١</label>
         <select id="currency-1" required>
             <option value="" selected></option>
@@ -124,11 +140,11 @@
             <option value="درهم اماراتي">درهم اماراتي</option>
         </select>
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-5">
         <label for="invoice-value-2">مبلغ الفاتورة ٢</label>
-        <input id="invoice-value-2" type="text" inputmode="decimal" min="0" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
+        <input id="invoice-value-2" type="text" placeholder="0.00" inputmode="decimal" min="0" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="currency-2">العملة ٢</label>
         <select id="currency-2" required>
             <option value="" selected></option>
@@ -142,15 +158,20 @@
             <option value="درهم اماراتي">درهم اماراتي</option>
         </select>
     </div>
-    <div class="input-wrapper">
+        </div>
+    </section>
+    <section class="form-section">
+        <h3 class="form-section-title"><span class="section-num">4</span>التواريخ والمتابعة</h3>
+        <div class="form-grid-inner">
+    <div class="input-wrapper span-4">
         <label for="invoice-date">تاريخ الفاتورة</label>
         <input class="input" type="date" id="invoice-date" lang="ar" required>
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="invoice-receipt-date">تاريخ استلام الفاتورة</label>
         <input class="input" type="date" id="invoice-receipt-date" lang="ar" required>
     </div>   
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="requester">الجهة الطالبة</label>
         <select id="requester" required>
             <option value="" selected></option>
@@ -181,12 +202,12 @@
             <option value="إدارة صيانة الوحدات الديناميكية">إدارة صيانة الوحدات الديناميكية</option>
         </select>
     </div>
-    <div class="input-wrapper" id="to-requester-div">
+    <div class="input-wrapper span-4" id="to-requester-div">
         <label for="to-requester-date">تاريخ الارسال للجهة الطالبة</label>
         <input class="input" type="date" id="to-requester-date" lang="ar">
     </div>
 
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="back-to-vendor">ارجاع فاتورة للمورد</label>
         <select id="back-to-vendor">
             <option value="" selected></option>
@@ -195,12 +216,12 @@
         </select>
     </div>
 
-    <div class="input-wrapper" id="to-vendor-div" style="display: none;">
+    <div class="input-wrapper span-4" id="to-vendor-div" style="display: none;">
         <label for="to-vendor-date">تاريخ الارسال للمورد</label>
         <input class="input" type="date" id="to-vendor-date" lang="ar">
     </div>
 
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="area">الموقع</label>
         <select id="area" required>
             <option value="" selected></option>
@@ -212,6 +233,8 @@
 
         </select>
     </div>
+        </div>
+    </section>
     <div class="button-container">
         <button class="custom-btn" onclick="RedirectToExecuteCreateAction()">تنفيذ</button>
         @if (ViewBag.CanEditInvoice == true)

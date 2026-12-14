@@ -1,25 +1,35 @@
-﻿<h2>اضافة لطلب صرف</h2>
+﻿@{ ViewData["Title"] = "اضافة لطلب صرف"; }
+<h2>اضافة لطلب صرف</h2>
 @{
     var permittedArea = (ViewBag.PermittedArea as string ?? "all").Trim().ToLower();
 }
-<div class="form-container">
-    <div class="input-wrapper">
+<div class="form-container form-grid">
+    <p class="required-legend"><span class="required-star">*</span> حقل مطلوب</p>
+    <section class="form-section">
+        <h3 class="form-section-title"><span class="section-num">1</span>المورد والفاتورة</h3>
+        <div class="form-grid-inner">
+    <div class="input-wrapper span-6">
         <label for="vendor-dropdown">المورد</label>
         <select id="vendor-dropdown" required oninput="updateInvoiceNumber()">
             <option value="">اختر المورد</option>
         </select>
     </div>
-    <div class="input-wrapper">
-        <label>رقم الفاتورة</label>
-        <div class="div-container">
+    <div class="input-wrapper span-2">
+        <label for="searchBox">رقم الفاتورة</label>
+        <div class="div-container invoice-actions">
             <div class="dropdown">
-                <input type="text" id="searchBox" placeholder="بحث..." onclick="toggleDropdown()" onkeyup="filterOptions()" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+                <input type="text" id="searchBox" placeholder="ابحث برقم الفاتورة أو اختر من القائمة" required onclick="toggleDropdown()" onkeyup="filterOptions()" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
                 <div class="dropdown-content" id="dropdownContent"></div>
             </div>
             <button class="btn" onclick="updateInvoiceData()">استعلام</button>
         </div>        
     </div>
-    <div class="input-wrapper">
+        </div>
+    </section>
+    <section class="form-section">
+        <h3 class="form-section-title"><span class="section-num">2</span>الموظف وبيانات الصرف</h3>
+        <div class="form-grid-inner">
+    <div class="input-wrapper span-4">
         <label for="employee-name">يرجي ادخال اسم الموظف</label>
         <select id="employee-name" required>
             @{ var employees = (ViewBag.Employees ?? FollowInvoices.Models.EmployeeDirectory.CairoEmployees); }
@@ -32,7 +42,7 @@
     </div>
     @if (permittedArea == "alex")
     {
-        <div class="input-wrapper">
+        <div class="input-wrapper span-4">
             <label for="cairo-employee-name">اسم موظف القاهرة</label>
             <select id="cairo-employee-name">
                 <option value="" selected>اختر موظف القاهرة</option>
@@ -42,16 +52,16 @@
                 }
             </select>
         </div>
-        <div class="input-wrapper">
+        <div class="input-wrapper span-4">
             <label for="cairo-receipt-date">تاريخ استلام القاهرة</label>
             <input class="input" type="date" id="cairo-receipt-date" lang="ar">
         </div>
     }
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="exchange-number">رقم الصرف</label>
         <input type="text" id="exchange-number" value="@ViewBag.NextExchangeNumber" disabled>
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="exchange-case">اختر حالة الصرف</label>
         <div class="div-container">
             <select id="exchange-case" required>
@@ -79,11 +89,11 @@
             @* <button class="btn" onclick="EmptyField('exchange-case')">حالة صرف جديدة</button> *@
         </div>
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="invoice-value">مبلغ طلب الصرف</label>
         <input type="text" inputmode="decimal" min="0" id="invoice-value" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="currency">العملة</label>
         <select id="currency" required>
             <option value="" selected></option>
@@ -97,7 +107,7 @@
             <option value="درهم اماراتي">درهم اماراتي</option>
         </select>
     </div>
-    <div class="input-wrapper">
+    <div class="input-wrapper span-4">
         <label for="back-to-requester">ارجاع الي الجهة الطالبة</label>
         <select id="back-to-requester" required>
             <option value="" selected></option>
@@ -105,23 +115,29 @@
             <option value="نعم">نعم</option>
         </select>
     </div>
-    <div class="input-wrapper" id="to-requester-div" style="display: none;">
+        </div>
+    </section>
+    <section class="form-section">
+        <h3 class="form-section-title"><span class="section-num">3</span>المتابعة</h3>
+        <div class="form-grid-inner">
+    <div class="input-wrapper span-4" id="to-requester-div" style="display: none;">
         <label>تاريخ الارجاع للجهة الطالبة</label>
         <input class="input" type="date" id="to-requester-date" lang="ar">
     </div>
 
-    <div class="input-wrapper">
+    <div class="input-wrapper span-6">
         <label>موقع مدخل الفاتورة</label>
         <input class="input" type="text" id="area" lang="ar" disabled>
     </div>
 
-    <div class="input-wrapper">
+    <div class="input-wrapper span-6">
         <label>اسم مدخل الفاتورة</label>
         <input class="input" type="text" id="invoice-entree" lang="ar" disabled>
     </div>
+        </div>
+    </section>
     <div class="button-container">
         <button class="custom-btn" onclick="RedirectToExecuteExchangeAction()">تنفيذ</button>
-        <button class="custom-btn" onclick="RedirectToExecuteExchangeAction()">تعديل</button>
         <button class="custom-btn" onclick="GoToHomePage()">الرجوع إلي القائمة الرئيسية</button>                
     </div>
 </div>
