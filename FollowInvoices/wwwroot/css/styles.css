@@ -2469,3 +2469,10 @@ h2:not(#site-header-inner h2)::after {
         padding: 8px 8px;
     }
 }
+
+/* Code fields (ISO / invoice numbers) share one consistent width everywhere */
+#iso-number,
+#invoice-number {
+    width: 320px !important;
+    max-width: 100%;
+}

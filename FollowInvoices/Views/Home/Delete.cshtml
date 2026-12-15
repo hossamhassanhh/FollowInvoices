@@ -1,11 +1,12 @@
-﻿<h2>حذف</h2>
+﻿@{ ViewData["Title"] = "حذف"; }
+<h2>حذف</h2>
 <div class="form-container">
     <div class="input-wrapper">
-        <label>رقم الايزو</label>
+        <label for="iso-number">رقم الايزو</label>
         <input class="input" type="text" id="iso-number" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
     </div>
     <div class="input-wrapper">
-        <label>رقم الفاتورة</label>
+        <label for="invoice-number">رقم الفاتورة</label>
         <input class="input" type="text" id="invoice-number" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
     </div>
     <div class="button-container">
@@ -76,12 +77,24 @@
                         invoiceDropdown = document.createElement('input');
                         invoiceDropdown.type = 'text';
                         invoiceDropdown.id = invoiceInput.id;
+                        invoiceDropdown.className = 'input';
+                        invoiceDropdown.setAttribute('autocomplete', 'off');
+                        invoiceDropdown.setAttribute('autocorrect', 'off');
+                        invoiceDropdown.setAttribute('autocapitalize', 'off');
+                        invoiceDropdown.setAttribute('spellcheck', 'false');
+                        invoiceDropdown.required = true;
                         // Set the single invoice number as the value of the input field
                         invoiceDropdown.value = response[0];
                     } else {
                         invoiceDropdown = document.createElement('input');
                         invoiceDropdown.type = 'text';
                         invoiceDropdown.id = invoiceInput.id;
+                        invoiceDropdown.className = 'input';
+                        invoiceDropdown.setAttribute('autocomplete', 'off');
+                        invoiceDropdown.setAttribute('autocorrect', 'off');
+                        invoiceDropdown.setAttribute('autocapitalize', 'off');
+                        invoiceDropdown.setAttribute('spellcheck', 'false');
+                        invoiceDropdown.required = true;
                         invoiceDropdown.value = '';
                         // No invoice numbers found
                         // console.error('No invoice numbers found for the given ISO number.');
