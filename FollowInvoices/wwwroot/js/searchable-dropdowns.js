@@ -63,7 +63,7 @@
 
         $select.select2({
             width: '100%',
-            dropdownAutoWidth: true,
+            dropdownAutoWidth: false,
             minimumResultsForSearch: 0,
             allowClear: !$select.prop('required') && !$select.prop('disabled'),
             placeholder: placeholderFor($select),
