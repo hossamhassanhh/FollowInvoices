@@ -267,7 +267,7 @@
 
     const invoiceNumber = document.getElementById('invoice-number');
     let loadedInvoiceKey = '';
-    const initialIsoNumber = (document.getElementById('iso-number')?.value || '').trim();
+    let initialIsoNumber = (document.getElementById('iso-number')?.value || '').trim();
 
     function EmptyField(elementId) {
         var element = document.getElementById(elementId);
@@ -711,6 +711,27 @@
 
     $(document).ready(function () {
         populateVendorDropdown();
+
+        // ISO numbers follow the location (number/ca|ax/yy), so switching
+        // the location updates the suggested number while it is untouched.
+        $('#area').on('change', function () {
+            const isoInput = document.getElementById('iso-number');
+            if (!isoInput) return;
+            if ((isoInput.value || '').trim() !== (initialIsoNumber || '').trim()) return; // user typed their own ISO
+            const area = (this.value || '').trim();
+            if (!area) return;
+            $.ajax({
+                url: '/Home/GetNextIsoNumber',
+                type: 'GET',
+                data: { area: area },
+                success: function (nextIsoNumber) {
+                    if (!nextIsoNumber) return;
+                    isoInput.value = nextIsoNumber;
+                    initialIsoNumber = nextIsoNumber;
+                    updateInvoiceNumber();
+                }
+            });
+        });
     });
 
     function populateVendorDropdown() {
