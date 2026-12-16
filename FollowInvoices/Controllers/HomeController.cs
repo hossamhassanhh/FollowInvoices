@@ -281,9 +281,11 @@ WHERE IsoNumber IS NOT NULL
             return BuildIsoNumber(1, area);
         }
 
-        // ISO numbers used to be stored as bigint. The new format is text, so
-        // widen the column once; existing numeric values convert to text and
-        // keep working everywhere.
+        // ISO numbers used to be stored as bigint. The first time this runs it
+        // widens the column and renames every legacy plain ISO number to the
+        // new "<number>/<ca|ax>/<yy>" convention in a single transaction.
+        // The year comes from the ISO date (fallback: current year) and the
+        // location from the invoice area, so old ISOs keep their identity.
         private static void EnsureIsoNumberFormat(SqlConnection connection)
         {
             const string query = @"
@@ -293,7 +295,36 @@ IF EXISTS (
       AND COLUMN_NAME = 'IsoNumber'
       AND DATA_TYPE NOT IN ('nvarchar','varchar','nchar','char'))
 BEGIN
-    ALTER TABLE dbo.InvoiceDetails ALTER COLUMN IsoNumber nvarchar(50) NULL;
+    BEGIN TRANSACTION;
+    BEGIN TRY
+        ALTER TABLE dbo.InvoiceDetails ALTER COLUMN IsoNumber nvarchar(50) NULL;
+
+        ;WITH IsoYear AS (
+            SELECT LTRIM(RTRIM(IsoNumber)) AS IsoNumber,
+                   RIGHT('0' + CAST(YEAR(ISNULL(MIN(CASE WHEN IsoDate >= '2000-01-01' THEN IsoDate END), GETDATE())) % 100 AS varchar(2)), 2) AS YearPart
+            FROM dbo.InvoiceDetails
+            WHERE IsoNumber IS NOT NULL
+              AND LTRIM(RTRIM(IsoNumber)) <> ''
+              AND LTRIM(RTRIM(IsoNumber)) NOT LIKE '%/%'
+              AND TRY_CAST(LTRIM(RTRIM(IsoNumber)) AS bigint) IS NOT NULL
+            GROUP BY LTRIM(RTRIM(IsoNumber))
+        )
+        UPDATE d
+        SET IsoNumber = y.IsoNumber + '/' +
+                        CASE WHEN LTRIM(RTRIM(ISNULL(d.Area, N''))) = N'المعدية' THEN 'ax' ELSE 'ca' END + '/' +
+                        y.YearPart
+        FROM dbo.InvoiceDetails d
+        JOIN IsoYear y ON y.IsoNumber = LTRIM(RTRIM(d.IsoNumber))
+        WHERE d.IsoNumber IS NOT NULL
+          AND LTRIM(RTRIM(d.IsoNumber)) NOT LIKE '%/%'
+          AND TRY_CAST(LTRIM(RTRIM(d.IsoNumber)) AS bigint) IS NOT NULL;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
 END";
             using (SqlCommand command = new SqlCommand(query, connection))
             {
