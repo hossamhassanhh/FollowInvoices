@@ -190,10 +190,10 @@ namespace FollowInvoices.Controllers
                 }
                 int byIndex = tail.IndexOf("BY", StringComparison.OrdinalIgnoreCase);
                 string existingOrder = byIndex >= 0 ? tail.Substring(byIndex + 2).Trim() : string.Empty;
-                return sql.Substring(0, orderIndex) + "ORDER BY IsoNumber DESC, " + existingOrder;
+                return sql.Substring(0, orderIndex) + IsoReportOrderBy + ", " + existingOrder;
             }
 
-            return sql.TrimEnd() + " ORDER BY IsoNumber DESC";
+            return sql.TrimEnd() + " " + IsoReportOrderBy;
         }
 
         // Adds the Cairo receipt fields for Alexandria exchange requests when missing.
@@ -209,6 +209,103 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                 command.ExecuteNonQuery();
             }
         }
+
+        // ------------------------------------------------------------------
+        // ISO number format: "<number>/<ca|ax>/<yy>"  e.g. 1/ca/26, 1/ax/26
+        //   ca = الرئيسي (Cairo)   ax = المعدية   yy = current 2-digit year
+        // The sequence restarts at 1 for every location and year. Older ISO
+        // numbers stored as plain numbers remain valid and unchanged.
+        // ------------------------------------------------------------------
+        private static string IsoLocationCode(string area)
+        {
+            return NormalizeArea(area) == "المعدية" ? "ax" : "ca";
+        }
+
+        private static string IsoYearSuffix()
+        {
+            return DateTime.Now.ToString("yy");
+        }
+
+        private static string BuildIsoNumber(long number, string area)
+        {
+            return number + "/" + IsoLocationCode(area) + "/" + IsoYearSuffix();
+        }
+
+        // Accepts both the legacy plain number and the new format:
+        // "12", "12/ca/26", " 12 / AX / 2026 " -> 12
+        private static bool TryParseIsoBaseNumber(string isoNumber, out long number)
+        {
+            number = 0;
+            if (string.IsNullOrWhiteSpace(isoNumber))
+            {
+                return false;
+            }
+            string firstSegment = isoNumber.Trim().Split('/')[0].Trim();
+            return long.TryParse(firstSegment, out number);
+        }
+
+        // A plain number typed by the user gets the current location/year
+        // suffix; an already-formatted ISO is kept exactly as entered (it may
+        // be an older ISO reused for another invoice).
+        private static string NormalizeIsoNumberInput(string isoNumber, string area)
+        {
+            string trimmed = (isoNumber ?? string.Empty).Trim();
+            if (trimmed.Length == 0 || trimmed.Contains('/'))
+            {
+                return trimmed;
+            }
+            if (!long.TryParse(trimmed, out long number))
+            {
+                return trimmed;
+            }
+            return BuildIsoNumber(number, area);
+        }
+
+        private static string ComputeNextIsoNumber(SqlConnection connection, string area)
+        {
+            const string query = @"
+SELECT MAX(TRY_CAST(LEFT(LTRIM(RTRIM(IsoNumber)), CHARINDEX('/', LTRIM(RTRIM(IsoNumber)) + '/') - 1) AS bigint))
+FROM InvoiceDetails
+WHERE IsoNumber IS NOT NULL
+  AND LTRIM(RTRIM(IsoNumber)) LIKE '%/' + @Suffix + '/' + @Year";
+            using (SqlCommand command = new SqlCommand(query, connection))
+            {
+                command.Parameters.AddWithValue("@Suffix", IsoLocationCode(area));
+                command.Parameters.AddWithValue("@Year", IsoYearSuffix());
+                object result = command.ExecuteScalar();
+                if (result != DBNull.Value && result != null)
+                {
+                    return BuildIsoNumber(Convert.ToInt64(result) + 1, area);
+                }
+            }
+            return BuildIsoNumber(1, area);
+        }
+
+        // ISO numbers used to be stored as bigint. The new format is text, so
+        // widen the column once; existing numeric values convert to text and
+        // keep working everywhere.
+        private static void EnsureIsoNumberFormat(SqlConnection connection)
+        {
+            const string query = @"
+IF EXISTS (
+    SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE TABLE_SCHEMA = 'dbo' AND TABLE_NAME = 'InvoiceDetails'
+      AND COLUMN_NAME = 'IsoNumber'
+      AND DATA_TYPE NOT IN ('nvarchar','varchar','nchar','char'))
+BEGIN
+    ALTER TABLE dbo.InvoiceDetails ALTER COLUMN IsoNumber nvarchar(50) NULL;
+END";
+            using (SqlCommand command = new SqlCommand(query, connection))
+            {
+                command.ExecuteNonQuery();
+            }
+        }
+
+        // Numeric ISO ordering for reports: newest year first, then the
+        // numeric part (legacy plain numbers sort as year 00).
+        private const string IsoReportOrderBy = @"ORDER BY
+    CASE WHEN IsoNumber LIKE '%/[a-zA-Z][a-zA-Z]/[0-9][0-9]' THEN RIGHT(LTRIM(RTRIM(IsoNumber)), 2) ELSE '00' END DESC,
+    TRY_CAST(LEFT(LTRIM(RTRIM(IsoNumber)), CHARINDEX('/', LTRIM(RTRIM(IsoNumber)) + '/') - 1) AS bigint) DESC";
 
         public IActionResult AddVendor()
         {            
@@ -433,31 +530,29 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
             using (SqlConnection connection = new SqlConnection(_connectionString))
             {
                 connection.Open();
-                string getIso = @"SELECT MAX(IsoNumber) FROM InvoiceDetails where Area = @Area";
-
-                // Execute your SQL query using the connection
-                using (SqlCommand command = new SqlCommand(getIso, connection))
-                {
-                    command.Parameters.AddWithValue("@Area", area);
-                    object result = command.ExecuteScalar();
-
-                    // Check if a valid number was returned
-                    if (result != DBNull.Value && result != null)
-                    {
-                        int maxIsoNumber = Convert.ToInt32(result);
-                        int nextIsoNumber = maxIsoNumber + 1;
-
-                        // Pass the next IsoNumber to the view using ViewBag
-                        ViewBag.NextIsoNumber = nextIsoNumber;
-                    }
-                    else
-                    {
-                        ViewBag.NextIsoNumber = area == "الرئيسي" ? 1 : 1001;
-                    }
-                }
+                EnsureIsoNumberFormat(connection);
+                ViewBag.NextIsoNumber = ComputeNextIsoNumber(connection, area);
             }
 
             return View();
+        }
+
+        // Used by the Create form: when the location changes, the suggested
+        // ISO number must switch to that location's sequence.
+        [HttpGet]
+        public JsonResult GetNextIsoNumber(string area)
+        {
+            string normalized = NormalizeArea(area);
+            if (normalized != "الرئيسي" && normalized != "المعدية")
+            {
+                normalized = (CheckPermittedArea() == "alex") ? "المعدية" : "الرئيسي";
+            }
+            using (SqlConnection connection = new SqlConnection(_connectionString))
+            {
+                connection.Open();
+                EnsureIsoNumberFormat(connection);
+                return Json(ComputeNextIsoNumber(connection, normalized));
+            }
         }
         public IActionResult CreateOnSameIso()
         {
@@ -469,34 +564,28 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
             using (SqlConnection connection = new SqlConnection(_connectionString))
             {
                 connection.Open();
-                string getIso = @"SELECT MAX(IsoNumber) FROM InvoiceDetails";
+                EnsureIsoNumberFormat(connection);
+                const string getIso = @"
+SELECT TOP 1 IsoNumber, VendorName
+FROM InvoiceDetails
+WHERE IsoNumber IS NOT NULL AND LTRIM(RTRIM(IsoNumber)) <> ''
+ORDER BY
+    CASE WHEN IsoNumber LIKE '%/[a-zA-Z][a-zA-Z]/[0-9][0-9]' THEN RIGHT(LTRIM(RTRIM(IsoNumber)), 2) ELSE '00' END DESC,
+    TRY_CAST(LEFT(LTRIM(RTRIM(IsoNumber)), CHARINDEX('/', LTRIM(RTRIM(IsoNumber)) + '/') - 1) AS bigint) DESC,
+    IsoNumber DESC";
 
-                // Execute your SQL query using the connection
                 using (SqlCommand command = new SqlCommand(getIso, connection))
+                using (SqlDataReader reader = command.ExecuteReader())
                 {
-                    object result = command.ExecuteScalar();
-
-                    // Check if a valid number was returned
-                    if (result != DBNull.Value && result != null)
+                    if (reader.Read())
                     {
-                        int maxIsoNumber = Convert.ToInt32(result);
-                        int nextIsoNumber = maxIsoNumber;
-
-                        // Pass the next IsoNumber to the view using ViewBag
-                        ViewBag.NextIsoNumber = nextIsoNumber;
-                    }
-                    else
-                    {
-                        ViewBag.NextIsoNumber = 1;
+                        ViewBag.NextIsoNumber = reader["IsoNumber"]?.ToString();
+                        ViewBag.VendorName = reader["VendorName"] is DBNull ? null : reader["VendorName"]?.ToString();
                     }
                 }
-                string getVendor = @"SELECT VendorName FROM InvoiceDetails WHERE Isonumber = @Isonumber";
-                using (SqlCommand command = new SqlCommand(getVendor, connection))
+                if (ViewBag.NextIsoNumber == null)
                 {
-                    command.Parameters.AddWithValue("@Isonumber", ViewBag.NextIsoNumber);
-                    object getVendorResult = command.ExecuteScalar();
-                    ViewBag.VendorName = getVendorResult.ToString();
-
+                    ViewBag.NextIsoNumber = BuildIsoNumber(1, "الرئيسي");
                 }
             }
 
@@ -514,11 +603,18 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
             {
                 area = "المعدية";
             }
+            string selectedArea = NormalizeArea(area);
+            if (selectedArea != "الرئيسي" && selectedArea != "المعدية")
+            {
+                selectedArea = permittedArea == "alex" ? "المعدية" : "الرئيسي";
+            }
+            area = selectedArea;
             IsoDetails isoDetails = new IsoDetails();
             //DateTime isoDate = DateTime.Today;
             using (SqlConnection connection = new SqlConnection(_connectionString))
             {
                 connection.Open(); // Open the connection here
+                EnsureIsoNumberFormat(connection);
 
                 //// Check if the ID already exists
                 //string getId = @"SELECT IsoNumber FROM InvoiceDetails WHERE IsoNumber = @Id";
@@ -535,32 +631,14 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                 //        }
                 //    }
                 //}
-                ViewBag.NextIsoNumber = isoNumber;
-                string _area = (CheckPermittedArea() == "alex") ? "المعدية" : "الرئيسي";
                 if (createType == "Create")
                 {
-                    string getIso = @"SELECT MAX(IsoNumber) FROM InvoiceDetails where Area = @Area";
-
-                    // Execute your SQL query using the connection
-                    using (SqlCommand command = new SqlCommand(getIso, connection))
-                    {
-                        command.Parameters.AddWithValue("@Area", _area);
-                        object result = command.ExecuteScalar();
-
-                        // Check if a valid number was returned
-                        if (result != DBNull.Value && result != null)
-                        {
-                            int maxIsoNumber = Convert.ToInt32(result);
-                            int nextIsoNumber = maxIsoNumber + 1;
-
-                            // Pass the next IsoNumber to the view using ViewBag
-                            ViewBag.NextIsoNumber = nextIsoNumber;
-                            isoNumber = nextIsoNumber.ToString();
-                        }
-                    }
+                    isoNumber = ComputeNextIsoNumber(connection, selectedArea);
                 }
+                isoNumber = NormalizeIsoNumberInput(isoNumber, selectedArea);
+                ViewBag.NextIsoNumber = isoNumber;
 
-                if (!long.TryParse((isoNumber ?? string.Empty).Trim(), out long parsedIsoNumber))
+                if (!TryParseIsoBaseNumber(isoNumber, out long parsedIsoNumber))
                 {
                     ViewBag.ErrorMessage = "يرجى التأكد من ادخال رقم الايزو بطريقة صحيحة";
                     return View("Failed");
@@ -570,7 +648,7 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                 string duplicateCheckQuery = @"SELECT COUNT(*) FROM InvoiceDetails WHERE IsoNumber = @IsoNumber AND LTRIM(RTRIM(InvoiceNumber)) = @InvoiceNumber";
                 using (SqlCommand duplicateCommand = new SqlCommand(duplicateCheckQuery, connection))
                 {
-                    duplicateCommand.Parameters.AddWithValue("@IsoNumber", parsedIsoNumber);
+                    duplicateCommand.Parameters.AddWithValue("@IsoNumber", isoNumber);
                     duplicateCommand.Parameters.AddWithValue("@InvoiceNumber", (invoiceNumber ?? string.Empty).Trim());
                     int existingCount = Convert.ToInt32(duplicateCommand.ExecuteScalar());
                     if (existingCount > 0)
@@ -591,7 +669,7 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                 using (SqlCommand command = new SqlCommand(insertQueryIntoInvoiceDetails, connection))
                 {
                     command.Parameters.AddWithValue("@UserName", userName);
-                    command.Parameters.AddWithValue("@IsoNumber", Convert.ToInt64(isoNumber));
+                    command.Parameters.AddWithValue("@IsoNumber", isoNumber);
                     command.Parameters.AddWithValue("@IsoDate", isoDate);
                     command.Parameters.AddWithValue("@InvoiceNumber", invoiceNumber);
                     command.Parameters.AddWithValue("@PONumber", poNumber ?? (object)DBNull.Value);
@@ -687,6 +765,7 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
             using (SqlConnection permissionConnection = new SqlConnection(_connectionString))
             {
                 permissionConnection.Open();
+                EnsureIsoNumberFormat(permissionConnection);
                 string currentAreaQuery = "SELECT Area FROM InvoiceDetails WHERE LTRIM(RTRIM(IsoNumber)) = @IsoNumber AND LTRIM(RTRIM(InvoiceNumber)) = @InvoiceNumber";
                 using (SqlCommand currentAreaCommand = new SqlCommand(currentAreaQuery, permissionConnection))
                 {
@@ -1604,7 +1683,12 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                 ViewBag.Code = id;
                 // Connection string
 
-                string checkInvoiceValue2 = "SELECT InvoiceValue2 \r\nFROM \r\n    InvoiceDetails where IsoNumber = @Code";
+                string isoCode = (id ?? string.Empty).Trim();
+                // A legacy plain number may be the base of a new-format ISO.
+                string isoMatch = isoCode.Contains("/")
+                    ? "IsoNumber = @Code"
+                    : "(IsoNumber = @Code OR IsoNumber LIKE @Code + '/%')";
+                string checkInvoiceValue2 = "SELECT InvoiceValue2 \r\nFROM \r\n    InvoiceDetails where " + isoMatch;
                 // SQL query with parameterized query
                 string sqlQuery = "SELECT \r\n  FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\nIsoNumber AS 'رقم الايزو' \r\nFROM \r\n    InvoiceDetails where IsoNumber = @Code";
                 //string sqlQuery = "SELECT \r\n    one.EmployeeName As 'اسم الموظف',\r\n FORMAT(two.Dat, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n    two.InvoiceStatus AS 'حالة القاتورة',\r\n    one.Requester AS 'الجهه الطالبة',\r\n    FORMAT(one.Dat, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستحقاق', \r\n    one.SapStatus AS 'حالة الفاتورة على ساب', \r\n    one.Currency AS 'العملة', \r\n    one.Valu AS 'قيمة الفاتورة', \r\n    one.VendorName AS 'اسم المورد', \r\n    one.VendorCode AS 'كود المورد',\r\n    one.Contrac AS 'وصف العقد', \r\n    one.Descriptio AS 'وصف الفاتورة', \r\n    one.InvoiceNumber AS 'رقم الفاتورة', \r\n    one.IsoDate AS 'تاريخ الايزو', \r\n    one.IsoNumber AS 'رقم الايزو', \r\n    one.Id AS 'رقم استعلام ساب'\r\nFROM \r\n    InvoiceDetails AS one \r\nJOIN \r\n    [dbo].[History] AS two ON one.InvoiceNumber = two.Id \r\nWHERE \r\n    one.Id = @Code";
@@ -1612,22 +1696,23 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
                     connection.Open();
+                    EnsureIsoNumberFormat(connection);
                     using (SqlCommand command = new SqlCommand(checkInvoiceValue2, connection))
                     {
-                        command.Parameters.AddWithValue("@Code", id);
+                        command.Parameters.AddWithValue("@Code", isoCode);
                         object result = command.ExecuteScalar();
 
                         // Check if a valid number was returned
                         if (result == DBNull.Value || result == null)
                         {
-                            sqlQuery = "SELECT \r\n  FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو'\r\n,\r\n IsoNumber AS 'رقم الايزو' FROM \r\n    InvoiceDetails where IsoNumber = @Code";
+                            sqlQuery = "SELECT \r\n  FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو'\r\n,\r\n IsoNumber AS 'رقم الايزو' FROM \r\n    InvoiceDetails where " + isoMatch;
                         }
                     }
                     // Execute your SQL query using the connection
                     using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
-                        command.Parameters.AddWithValue("@Code", id);
+                        command.Parameters.AddWithValue("@Code", isoCode);
 
                         // Execute the command and retrieve data
                         using (SqlDataAdapter adapter = new SqlDataAdapter(command))
@@ -2667,6 +2752,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
                     connection.Open();
+                    EnsureIsoNumberFormat(connection);
                     string getId = @"SELECT IsoNumber,InvoiceNumber FROM InvoiceDetails WHERE IsoNumber = @Id and InvoiceNumber = @InvoiceNumber";
 
                     // Execute your SQL query using the connection
@@ -2802,9 +2888,14 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
             {
                 if (string.IsNullOrEmpty(isoNumber))
                     return BadRequest("ISO number is required");
+                string trimmedIsoNumber = isoNumber.Trim();
+                // A legacy plain number may be the base of a new-format ISO.
+                string isoMatch = trimmedIsoNumber.Contains("/")
+                    ? "LTRIM(RTRIM(IsoNumber)) = @Code"
+                    : "(LTRIM(RTRIM(IsoNumber)) = @Code OR LTRIM(RTRIM(IsoNumber)) LIKE @Code + '/%')";
                 string sqlQuery = @"SELECT DISTINCT LTRIM(RTRIM(InvoiceNumber)) AS InvoiceNumber
                                     FROM InvoiceDetails
-                                    WHERE LTRIM(RTRIM(IsoNumber)) = @Code
+                                    WHERE " + isoMatch + @"
                                       AND InvoiceNumber IS NOT NULL
                                       AND LTRIM(RTRIM(InvoiceNumber)) <> ''
                                     ORDER BY InvoiceNumber";
@@ -2815,9 +2906,10 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                 {
                     using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
-                        command.Parameters.AddWithValue("@Code", isoNumber.Trim());
+                        command.Parameters.AddWithValue("@Code", trimmedIsoNumber);
 
                         connection.Open();
+                        EnsureIsoNumberFormat(connection);
                         using (SqlDataReader reader = command.ExecuteReader())
                         {
                             while (reader.Read())
@@ -2844,7 +2936,8 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
         [HttpGet]
         public JsonResult GetVendorByIsoNumber(string isoNumber)
         {
-            if (string.IsNullOrWhiteSpace(isoNumber) || !long.TryParse(isoNumber.Trim(), out long parsedIsoNumber))
+            string trimmedIsoNumber = (isoNumber ?? string.Empty).Trim();
+            if (!TryParseIsoBaseNumber(trimmedIsoNumber, out _))
             {
                 return Json(new { success = false, message = "Invalid ISO number." });
             }
@@ -2854,10 +2947,17 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
                     connection.Open();
-                    string query = "SELECT TOP 1 VendorName FROM InvoiceDetails WHERE IsoNumber = @IsoNumber AND VendorName IS NOT NULL AND LTRIM(RTRIM(VendorName)) <> ''";
+                    EnsureIsoNumberFormat(connection);
+                    // A legacy plain number may be the base of a new-format ISO.
+                    string isoMatch = trimmedIsoNumber.Contains("/")
+                        ? "IsoNumber = @IsoNumber"
+                        : "(IsoNumber = @IsoNumber OR IsoNumber LIKE @IsoNumber + '/%')";
+                    string query = "SELECT TOP 1 VendorName FROM InvoiceDetails WHERE " + isoMatch +
+                        " AND VendorName IS NOT NULL AND LTRIM(RTRIM(VendorName)) <> ''" +
+                        " ORDER BY CASE WHEN IsoNumber = @IsoNumber THEN 0 ELSE 1 END, IsoNumber DESC";
                     using (SqlCommand command = new SqlCommand(query, connection))
                     {
-                        command.Parameters.AddWithValue("@IsoNumber", parsedIsoNumber);
+                        command.Parameters.AddWithValue("@IsoNumber", trimmedIsoNumber);
                         using (SqlDataReader reader = command.ExecuteReader())
                         {
                             if (reader.Read())
@@ -2942,11 +3042,16 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
                     connection.Open();
+                    EnsureIsoNumberFormat(connection);
 
+                    // A legacy plain number may be the base of a new-format ISO.
+                    string isoMatch = trimmedIsoNumber.Contains("/")
+                        ? "LTRIM(RTRIM(IsoNumber)) = @IsoNumber"
+                        : "(LTRIM(RTRIM(IsoNumber)) = @IsoNumber OR LTRIM(RTRIM(IsoNumber)) LIKE @IsoNumber + '/%')";
                     string query = "SELECT PONumber, InvoiceValue1, Currency1, InvoiceValue2, Currency2" +
                         ", VendorName , InvoiceDate, InvoiceReceiptDate, Requester, SendToRequesterDate" +
                         ", SendToVendorDate, IsoDate, Area " +
-                        "FROM InvoiceDetails WHERE LTRIM(RTRIM(IsoNumber)) = @IsoNumber and LTRIM(RTRIM(InvoiceNumber)) = @InvoiceNumber";
+                        "FROM InvoiceDetails WHERE " + isoMatch + " and LTRIM(RTRIM(InvoiceNumber)) = @InvoiceNumber";
 
                     using (SqlCommand command = new SqlCommand(query, connection))
                     {
