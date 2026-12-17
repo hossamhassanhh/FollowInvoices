@@ -153,6 +153,39 @@ namespace FollowInvoices.Controllers
             return string.IsNullOrWhiteSpace(value) ? (object)DBNull.Value : value;
         }
 
+        // Turns an exception into a short Arabic reason the user can act on,
+        // instead of a generic "something went wrong" message.
+        private static string DescribeError(Exception ex)
+        {
+            if (ex is SqlException sql)
+            {
+                switch (sql.Number)
+                {
+                    case 2627: // unique constraint
+                    case 2601: // unique index
+                        return "البيانات مكررة: يوجد سجل بنفس القيمة مسبقاً.";
+                    case 547:
+                        return "لا يمكن تنفيذ العملية لارتباط السجل ببيانات أخرى.";
+                    case 8152:
+                        return "قيمة أحد الحقول أطول من الطول المسموح به.";
+                    case 8114:
+                    case 241:
+                    case 245:
+                        return "قيمة غير صحيحة في أحد الحقول (تعارض في النوع أو التحويل).";
+                    case 208:
+                        return "عمود أو جدول غير موجود في قاعدة البيانات.";
+                    case 4060:
+                        return "تعذر فتح قاعدة البيانات المطلوبة.";
+                    case 53:
+                        return "تعذر الاتصال بخادم قاعدة البيانات.";
+                    case 229:
+                        return "ليس لديك صلاحية على قاعدة البيانات.";
+                }
+                return "خطأ في قاعدة البيانات (" + sql.Number + "): " + sql.Message;
+            }
+            return ex.Message;
+        }
+
         private int GetNextExchangeNumber(SqlConnection connection, string area)
         {
             string query = "SELECT MAX(ExchangeNumber) FROM InvoiceDetails WHERE Area = @Area";
@@ -388,10 +421,9 @@ END";
                     {
                         newId = (int)command.ExecuteScalar(); // This will return the new Id.
                     }
-                    catch (Exception /*ex*/)
+                    catch (Exception ex)
                     {
-                        //ViewBag.ErrorMessage = ex.Message;
-                        ViewBag.ErrorMessage = "اسم المورد موجود بالفعل";
+                        ViewBag.ErrorMessage = "تعذر إضافة المورد: " + DescribeError(ex);
                         return View("Failed");
                     }
                 }
@@ -731,8 +763,7 @@ ORDER BY
                     }
                     catch (Exception ex)
                     {
-                        //ViewBag.ErrorMessage = ex.Message;
-                        ViewBag.ErrorMessage = "يرجي التأكد من ادخال كل البيانات بطريقة صحيحة";
+                        ViewBag.ErrorMessage = "تعذر إضافة الفاتورة: " + DescribeError(ex);
                         return View("Failed");
                     }
                 }
@@ -851,7 +882,7 @@ ORDER BY
                     }
                     catch (Exception ex)
                     {
-                        ViewBag.ErrorMessage = "يرجي التأكد من ادخال كل البيانات بطريقة صحيحة";
+                        ViewBag.ErrorMessage = "تعذر تعديل الفاتورة: " + DescribeError(ex);
                         return View("Failed");
                     }
                 }                               
@@ -1015,7 +1046,7 @@ ORDER BY
             catch (Exception ex)
             {
                 Console.WriteLine("ExecuteExchange error: " + ex);
-                ViewBag.ErrorMessage = "حدث خطأ فى ادخال البيانات";
+                ViewBag.ErrorMessage = "تعذر إضافة طلب الصرف: " + DescribeError(ex);
                 return View("Failed");
             }
             
@@ -1129,9 +1160,9 @@ ORDER BY
                     return View("FinalizeExchangeDoneNotificationView");
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                ViewBag.ErrorMessage = "حدث خطأ فى ادخال البيانات";
+                ViewBag.ErrorMessage = "تعذر إنهاء طلب الصرف: " + DescribeError(ex);
                 return View("Failed");
             }            
         }
@@ -1353,10 +1384,10 @@ ORDER BY
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
 
-                ViewBag.ErrorMessage = "يرجي ادخال البيانات المطلوبة بشكل صحيح";
+                ViewBag.ErrorMessage = "تعذر تنفيذ الاستعلام: " + DescribeError(ex);
                 return View("Failed");
             }            
         }
@@ -1423,9 +1454,9 @@ ORDER BY
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                ViewBag.ErrorMessage = "يرجي ادخال البيانات المطلوبة بشكل صحيح";
+                ViewBag.ErrorMessage = "تعذر تنفيذ الاستعلام: " + DescribeError(ex);
                 return View("Failed");
             }            
         }
@@ -1492,9 +1523,9 @@ ORDER BY
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                ViewBag.ErrorMessage = "يرجي ادخال البيانات المطلوبة بشكل صحيح";
+                ViewBag.ErrorMessage = "تعذر تنفيذ الاستعلام: " + DescribeError(ex);
                 return View("Failed");
             }
         }
@@ -1561,10 +1592,10 @@ ORDER BY
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
 
-                ViewBag.ErrorMessage = "يرجي ادخال البيانات المطلوبة بشكل صحيح";
+                ViewBag.ErrorMessage = "تعذر تنفيذ الاستعلام: " + DescribeError(ex);
                 return View("Failed");
             }
         }
@@ -1622,9 +1653,9 @@ ORDER BY
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                ViewBag.ErrorMessage = "يرجي ادخال البيانات المطلوبة بشكل صحيح";
+                ViewBag.ErrorMessage = "تعذر تنفيذ الاستعلام: " + DescribeError(ex);
                 return View("Failed");
             }            
         }
@@ -1689,9 +1720,9 @@ ORDER BY
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                ViewBag.ErrorMessage = "يرجي ادخال البيانات المطلوبة بشكل صحيح";
+                ViewBag.ErrorMessage = "تعذر تنفيذ الاستعلام: " + DescribeError(ex);
                 return View("Failed");
             }            
         }
@@ -1773,9 +1804,9 @@ ORDER BY
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                ViewBag.ErrorMessage = "يرجي ادخال البيانات المطلوبة بشكل صحيح";
+                ViewBag.ErrorMessage = "تعذر تنفيذ الاستعلام: " + DescribeError(ex);
                 return View("Failed");
             }            
         }
@@ -1853,9 +1884,9 @@ ORDER BY
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                ViewBag.ErrorMessage = "يرجي ادخال البيانات المطلوبة بشكل صحيح";
+                ViewBag.ErrorMessage = "تعذر تنفيذ الاستعلام: " + DescribeError(ex);
                 return View("Failed");
             }            
         }
@@ -1919,9 +1950,9 @@ ORDER BY
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                ViewBag.ErrorMessage = "يرجي ادخال البيانات المطلوبة بشكل صحيح";
+                ViewBag.ErrorMessage = "تعذر تنفيذ الاستعلام: " + DescribeError(ex);
                 return View("Failed");
             }            
         }
@@ -1984,9 +2015,9 @@ ORDER BY
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                ViewBag.ErrorMessage = "يرجي ادخال البيانات المطلوبة بشكل صحيح";
+                ViewBag.ErrorMessage = "تعذر تنفيذ الاستعلام: " + DescribeError(ex);
                 return View("Failed");
             }            
         }
@@ -2049,9 +2080,9 @@ ORDER BY
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                ViewBag.ErrorMessage = "يرجي ادخال البيانات المطلوبة بشكل صحيح";
+                ViewBag.ErrorMessage = "تعذر تنفيذ الاستعلام: " + DescribeError(ex);
                 return View("Failed");
             }            
         }
@@ -2114,9 +2145,9 @@ ORDER BY
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                ViewBag.ErrorMessage = "يرجي ادخال البيانات المطلوبة بشكل صحيح";
+                ViewBag.ErrorMessage = "تعذر تنفيذ الاستعلام: " + DescribeError(ex);
                 return View("Failed");
             }            
         }
@@ -2191,9 +2222,9 @@ ORDER BY
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                ViewBag.ErrorMessage = "يرجي ادخال البيانات المطلوبة بشكل صحيح";
+                ViewBag.ErrorMessage = "تعذر تنفيذ الاستعلام: " + DescribeError(ex);
                 return View("Failed");
             }            
         }
@@ -2417,9 +2448,9 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                ViewBag.ErrorMessage = "يرجي ادخال البيانات المطلوبة بشكل صحيح";
+                ViewBag.ErrorMessage = "تعذر تنفيذ الاستعلام: " + DescribeError(ex);
                 return View("Failed");
             }            
         }
@@ -2486,9 +2517,9 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                ViewBag.ErrorMessage = "يرجي ادخال البيانات المطلوبة بشكل صحيح";
+                ViewBag.ErrorMessage = "تعذر تنفيذ الاستعلام: " + DescribeError(ex);
                 return View("Failed");
             }
         }
@@ -2549,9 +2580,9 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                ViewBag.ErrorMessage = "يرجي ادخال البيانات المطلوبة بشكل صحيح";
+                ViewBag.ErrorMessage = "تعذر تنفيذ الاستعلام: " + DescribeError(ex);
                 return View("Failed");
             }
         }
@@ -2614,9 +2645,9 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                ViewBag.ErrorMessage = "يرجي ادخال البيانات المطلوبة بشكل صحيح";
+                ViewBag.ErrorMessage = "تعذر تنفيذ الاستعلام: " + DescribeError(ex);
                 return View("Failed");
             }            
         }
@@ -2680,9 +2711,9 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                ViewBag.ErrorMessage = "يرجي ادخال البيانات المطلوبة بشكل صحيح";
+                ViewBag.ErrorMessage = "تعذر تنفيذ الاستعلام: " + DescribeError(ex);
                 return View("Failed");
             }
         }
@@ -2749,9 +2780,9 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                ViewBag.ErrorMessage = "يرجي ادخال البيانات المطلوبة بشكل صحيح";
+                ViewBag.ErrorMessage = "تعذر تنفيذ الاستعلام: " + DescribeError(ex);
                 return View("Failed");
             }
         }
@@ -2820,7 +2851,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
             }
             catch (Exception ex)
             {
-                ViewBag.ErrorMessage = ex.Message;
+                ViewBag.ErrorMessage = "تعذر حذف الفاتورة: " + DescribeError(ex);
                 return View("Failed");
             }            
         }
