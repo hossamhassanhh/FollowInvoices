@@ -726,9 +726,13 @@
                 data: { area: area },
                 success: function (nextIsoNumber) {
                     if (!nextIsoNumber) return;
+                    // Only reset the invoice context when the ISO actually
+                    // changes; re-picking the same location must not clear
+                    // an already entered invoice number.
+                    const isoChanged = (isoInput.value || '').trim() !== nextIsoNumber;
                     isoInput.value = nextIsoNumber;
                     initialIsoNumber = nextIsoNumber;
-                    updateInvoiceNumber();
+                    if (isoChanged) updateInvoiceNumber();
                 }
             });
         });
