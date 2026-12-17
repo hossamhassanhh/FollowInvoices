@@ -284,8 +284,10 @@ WHERE IsoNumber IS NOT NULL
         // ISO numbers used to be stored as bigint. The first time this runs it
         // widens the column and renames every legacy plain ISO number to the
         // new "<number>/<ca|ax>/<yy>" convention in a single transaction.
-        // The year comes from the ISO date (fallback: current year) and the
-        // location from the invoice area, so old ISOs keep their identity.
+        // The year comes from each invoice's own ISO date (the year the ISO
+        // was created; fallbacks: invoice date, receipt date, current year),
+        // and the location from the invoice area. A base number that was
+        // reused in different years therefore splits into its real years.
         private static void EnsureIsoNumberFormat(SqlConnection connection)
         {
             const string query = @"
@@ -299,22 +301,15 @@ BEGIN
     BEGIN TRY
         ALTER TABLE dbo.InvoiceDetails ALTER COLUMN IsoNumber nvarchar(50) NULL;
 
-        ;WITH IsoYear AS (
-            SELECT LTRIM(RTRIM(IsoNumber)) AS IsoNumber,
-                   RIGHT('0' + CAST(YEAR(ISNULL(MIN(CASE WHEN IsoDate >= '2000-01-01' THEN IsoDate END), GETDATE())) % 100 AS varchar(2)), 2) AS YearPart
-            FROM dbo.InvoiceDetails
-            WHERE IsoNumber IS NOT NULL
-              AND LTRIM(RTRIM(IsoNumber)) <> ''
-              AND LTRIM(RTRIM(IsoNumber)) NOT LIKE '%/%'
-              AND TRY_CAST(LTRIM(RTRIM(IsoNumber)) AS bigint) IS NOT NULL
-            GROUP BY LTRIM(RTRIM(IsoNumber))
-        )
         UPDATE d
-        SET IsoNumber = y.IsoNumber + '/' +
+        SET IsoNumber = LTRIM(RTRIM(CONVERT(nvarchar(50), d.IsoNumber))) + '/' +
                         CASE WHEN LTRIM(RTRIM(ISNULL(d.Area, N''))) = N'المعدية' THEN 'ax' ELSE 'ca' END + '/' +
-                        y.YearPart
+                        RIGHT('0' + CAST(YEAR(COALESCE(
+                            CASE WHEN d.IsoDate >= '2000-01-01' THEN d.IsoDate END,
+                            CASE WHEN d.InvoiceDate >= '2000-01-01' THEN d.InvoiceDate END,
+                            CASE WHEN d.InvoiceReceiptDate >= '2000-01-01' THEN d.InvoiceReceiptDate END,
+                            GETDATE())) % 100 AS varchar(2)), 2)
         FROM dbo.InvoiceDetails d
-        JOIN IsoYear y ON y.IsoNumber = LTRIM(RTRIM(d.IsoNumber))
         WHERE d.IsoNumber IS NOT NULL
           AND LTRIM(RTRIM(d.IsoNumber)) NOT LIKE '%/%'
           AND TRY_CAST(LTRIM(RTRIM(d.IsoNumber)) AS bigint) IS NOT NULL;
