@@ -1278,11 +1278,18 @@ textarea:focus-visible,
 }
 
 /* Text fields render right-to-left even when typing English text. */
-.input-wrapper input[type="text"]:not(.auto-fit-input),
+.input-wrapper input[type="text"]:not(.auto-fit-input):not(.iso-field),
 .input-wrapper textarea {
     direction: rtl !important;
     text-align: right !important;
     unicode-bidi: normal !important;
+}
+
+/* ISO numbers are identifiers: always render them in logical order (1/ca/26). */
+.input-wrapper input.iso-field {
+    direction: ltr !important;
+    text-align: right;
+    unicode-bidi: plaintext;
 }
 
 /* Invoice amount fields: no number step up/down spinner arrows */
