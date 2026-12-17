@@ -585,7 +585,12 @@ END";
             ViewBag.AreaOptions = permittedArea == "alex"
                 ? new List<string> { "المعدية" }
                 : new List<string> { "الرئيسي", "المعدية" };
+            // The location (and therefore the ISO number) follows the user's
+            // area: Alexandria users work on المعدية, everyone else starts on
+            // الرئيسي and may switch.
             string area = (permittedArea == "alex") ? "المعدية" : "الرئيسي";
+            ViewBag.DefaultArea = area;
+            ViewBag.AreaLocked = permittedArea == "alex";
             DateTime currentDateOnly = DateTime.Now.Date;
             ViewBag.IsoDate = currentDateOnly.ToString("yyyy-MM-dd");
             

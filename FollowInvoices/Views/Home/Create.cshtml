@@ -222,14 +222,21 @@
 
     <div class="input-wrapper span-4">
         <label for="area">الموقع</label>
-        <select id="area" required>
-            <option value="" selected></option>
-            @{ var areaOptions = (ViewBag.AreaOptions ?? new List<string> { "الرئيسي", "المعدية" }); }
+        @{ var areaOptions = (ViewBag.AreaOptions ?? new List<string> { "الرئيسي", "المعدية" });
+           var defaultArea = ViewBag.DefaultArea as string;
+           var areaLocked = ViewBag.AreaLocked == true; }
+        <select id="area" required @(areaLocked ? "disabled" : "")>
             @foreach (var areaOption in areaOptions)
             {
-                <option value="@areaOption">@areaOption</option>
+                if (areaOption == defaultArea)
+                {
+                    <option value="@areaOption" selected>@areaOption</option>
+                }
+                else
+                {
+                    <option value="@areaOption">@areaOption</option>
+                }
             }
-
         </select>
     </div>
         </div>
