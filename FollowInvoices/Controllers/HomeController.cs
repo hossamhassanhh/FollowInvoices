@@ -172,6 +172,10 @@ namespace FollowInvoices.Controllers
                     case 241:
                     case 245:
                         return "قيمة غير صحيحة في أحد الحقول (تعارض في النوع أو التحويل).";
+                    case 8178:
+                        return "بيانات ناقصة: أحد الحقول المطلوبة لم يتم إرسالها.";
+                    case 515:
+                        return "أحد الحقول المطلوبة فارغ ولا يمكن حفظه.";
                     case 208:
                         return "عمود أو جدول غير موجود في قاعدة البيانات.";
                     case 4060:
@@ -667,6 +671,34 @@ ORDER BY
                 selectedArea = permittedArea == "alex" ? "المعدية" : "الرئيسي";
             }
             area = selectedArea;
+            if (string.IsNullOrWhiteSpace(userName))
+            {
+                userName = User.Identity?.Name;
+            }
+            // Validate required fields up front so the user gets a clear
+            // reason instead of a low-level database error.
+            string validationError = null;
+            if (string.IsNullOrWhiteSpace(userName))
+                validationError = "يرجى إدخال اسم المستخدم";
+            else if (string.IsNullOrWhiteSpace(isoDate) || !DateTime.TryParse(isoDate, out _))
+                validationError = "يرجى إدخال تاريخ الايزو بصيغة صحيحة";
+            else if (string.IsNullOrWhiteSpace(invoiceNumber))
+                validationError = "يرجى إدخال رقم الفاتورة";
+            else if (string.IsNullOrWhiteSpace(vendorName))
+                validationError = "يرجى اختيار المورد";
+            else if (string.IsNullOrWhiteSpace(invoiceValue1) || !decimal.TryParse(invoiceValue1, out _))
+                validationError = "يرجى إدخال مبلغ الفاتورة ١ بصيغة صحيحة";
+            else if (string.IsNullOrWhiteSpace(currency1))
+                validationError = "يرجى اختيار العملة ١";
+            else if (string.IsNullOrWhiteSpace(invoiceDate) || !DateTime.TryParse(invoiceDate, out _))
+                validationError = "يرجى إدخال تاريخ الفاتورة بصيغة صحيحة";
+            else if (string.IsNullOrWhiteSpace(invoiceReceiptDate) || !DateTime.TryParse(invoiceReceiptDate, out _))
+                validationError = "يرجى إدخال تاريخ استلام الفاتورة بصيغة صحيحة";
+            if (validationError != null)
+            {
+                ViewBag.ErrorMessage = validationError;
+                return View("Failed");
+            }
             IsoDetails isoDetails = new IsoDetails();
             //DateTime isoDate = DateTime.Today;
             using (SqlConnection connection = new SqlConnection(_connectionString))
