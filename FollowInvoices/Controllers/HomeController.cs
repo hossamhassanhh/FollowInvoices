@@ -258,6 +258,33 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
             return NormalizeArea(area) == "المعدية" ? "ax" : "ca";
         }
 
+        // Location embedded in an ISO number ("12/ax/26" -> المعدية), or null
+        // for legacy plain numbers.
+        private static string IsoAreaFromNumber(string isoNumber)
+        {
+            string trimmed = (isoNumber ?? string.Empty).Trim();
+            int firstSlash = trimmed.IndexOf('/');
+            if (firstSlash < 0)
+            {
+                return null;
+            }
+            int secondSlash = trimmed.IndexOf('/', firstSlash + 1);
+            if (secondSlash < 0)
+            {
+                return null;
+            }
+            string code = trimmed.Substring(firstSlash + 1, secondSlash - firstSlash - 1).Trim().ToLowerInvariant();
+            if (code == "ax")
+            {
+                return "المعدية";
+            }
+            if (code == "ca")
+            {
+                return "الرئيسي";
+            }
+            return null;
+        }
+
         private static string IsoYearSuffix()
         {
             return DateTime.Now.ToString("yy");
@@ -621,19 +648,53 @@ END";
                 return Json(ComputeNextIsoNumber(connection, normalized));
             }
         }
-        public IActionResult CreateOnSameIso()
+        public IActionResult CreateOnSameIso(string isoNumber)
         {
             ViewBag.ViewName = "CreateOnSameIso";
             ViewBag.CanEditInvoice = IsAdmin();
             DateTime currentDateOnly = DateTime.Now.Date;
             ViewBag.IsoDate = currentDateOnly.ToString("yyyy-MM-dd");
 
+            string defaultArea = (CheckPermittedArea() == "alex") ? "المعدية" : "الرئيسي";
+            string iso = (isoNumber ?? string.Empty).Trim();
+            string vendorName = null;
+            string isoArea = null;
+
             using (SqlConnection connection = new SqlConnection(_connectionString))
             {
                 connection.Open();
                 EnsureIsoNumberFormat(connection);
-                const string getIso = @"
-SELECT TOP 1 IsoNumber, VendorName
+
+                // Prefer the ISO that was just created (passed by the success page).
+                if (iso.Length > 0)
+                {
+                    const string getIsoByNumber = @"
+SELECT TOP 1 VendorName, Area
+FROM InvoiceDetails
+WHERE LTRIM(RTRIM(IsoNumber)) = @IsoNumber
+ORDER BY InvoiceReceiptDate DESC";
+                    using (SqlCommand command = new SqlCommand(getIsoByNumber, connection))
+                    {
+                        command.Parameters.AddWithValue("@IsoNumber", iso);
+                        using (SqlDataReader reader = command.ExecuteReader())
+                        {
+                            if (reader.Read())
+                            {
+                                vendorName = reader["VendorName"] is DBNull ? null : reader["VendorName"]?.ToString();
+                                isoArea = reader["Area"] is DBNull ? null : reader["Area"]?.ToString();
+                            }
+                            else
+                            {
+                                iso = string.Empty;
+                            }
+                        }
+                    }
+                }
+
+                if (iso.Length == 0)
+                {
+                    const string getIso = @"
+SELECT TOP 1 IsoNumber, VendorName, Area
 FROM InvoiceDetails
 WHERE IsoNumber IS NOT NULL AND LTRIM(RTRIM(IsoNumber)) <> ''
 ORDER BY
@@ -641,19 +702,33 @@ ORDER BY
     TRY_CAST(LEFT(LTRIM(RTRIM(IsoNumber)), CHARINDEX('/', LTRIM(RTRIM(IsoNumber)) + '/') - 1) AS bigint) DESC,
     IsoNumber DESC";
 
-                using (SqlCommand command = new SqlCommand(getIso, connection))
-                using (SqlDataReader reader = command.ExecuteReader())
-                {
-                    if (reader.Read())
+                    using (SqlCommand command = new SqlCommand(getIso, connection))
+                    using (SqlDataReader reader = command.ExecuteReader())
                     {
-                        ViewBag.NextIsoNumber = reader["IsoNumber"]?.ToString();
-                        ViewBag.VendorName = reader["VendorName"] is DBNull ? null : reader["VendorName"]?.ToString();
+                        if (reader.Read())
+                        {
+                            iso = reader["IsoNumber"]?.ToString();
+                            vendorName = reader["VendorName"] is DBNull ? null : reader["VendorName"]?.ToString();
+                            isoArea = reader["Area"] is DBNull ? null : reader["Area"]?.ToString();
+                        }
                     }
                 }
-                if (ViewBag.NextIsoNumber == null)
+                if (iso.Length == 0)
                 {
-                    ViewBag.NextIsoNumber = BuildIsoNumber(1, "الرئيسي");
+                    iso = BuildIsoNumber(1, defaultArea);
                 }
+
+                // The reused ISO fixes the location (the suffix encodes it).
+                string area = NormalizeArea(isoArea);
+                if (area != "الرئيسي" && area != "المعدية")
+                {
+                    area = IsoAreaFromNumber(iso) ?? defaultArea;
+                }
+                ViewBag.NextIsoNumber = iso;
+                ViewBag.VendorName = vendorName;
+                ViewBag.DefaultArea = area;
+                ViewBag.AreaOptions = new List<string> { area };
+                ViewBag.AreaLocked = true;
             }
 
             return View("Create");
@@ -731,6 +806,20 @@ ORDER BY
                     isoNumber = ComputeNextIsoNumber(connection, selectedArea);
                 }
                 isoNumber = NormalizeIsoNumberInput(isoNumber, selectedArea);
+
+                // A reused ISO already embeds its location; the invoice must
+                // be saved under that same location.
+                string isoArea = IsoAreaFromNumber(isoNumber);
+                if (isoArea != null)
+                {
+                    if (permittedArea == "alex" && isoArea != "المعدية")
+                    {
+                        ViewBag.ErrorMessage = "ليس لديك صلاحية لادخال البيانات على المنطقة الرئيسية";
+                        return View("Failed");
+                    }
+                    area = isoArea;
+                    selectedArea = isoArea;
+                }
                 ViewBag.NextIsoNumber = isoNumber;
 
                 if (!TryParseIsoBaseNumber(isoNumber, out long parsedIsoNumber))
