@@ -267,6 +267,8 @@
         if (!employeeName) { alert('يرجى اختيار اسم الموظف'); return; }
         exchangeCase = (exchangeCase || '').trim();
         if (!exchangeCase) { alert('يرجى اختيار حالة الصرف'); return; }
+        finalizeExchangeDate = (finalizeExchangeDate || '').trim();
+        if (!finalizeExchangeDate) { alert('يرجى إدخال تاريخ انهاء الصرف'); return; }
         document.getElementById('searchBox').value = invoiceNumbers;
 
         let url = '@Url.Action("ExecuteFinalizeExchange", "Home")' +

@@ -1453,6 +1453,11 @@ ORDER BY
                         ViewBag.ErrorMessage = "يجب اختيار فاتورة واحدة على الأقل";
                         return View("Failed");
                     }
+                    if (string.IsNullOrWhiteSpace(finalizeExchangeDate) || !DateTime.TryParse(finalizeExchangeDate, out _))
+                    {
+                        ViewBag.ErrorMessage = "يرجى إدخال تاريخ انهاء الصرف";
+                        return View("Failed");
+                    }
                     string trimmedVendorName = (vendorName ?? string.Empty).Trim();
                     #region InvoiceDetails                
                     foreach (var _invoiceNumber in lst_InvoiceNumber)
