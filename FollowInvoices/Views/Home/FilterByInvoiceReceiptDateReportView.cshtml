@@ -1,5 +1,6 @@
 <div class="report-title">@ViewBag.ViewName</div>
 <div class="form-container">
+    <partial name="_ReportParameters" />
     <div class="input-wrapper">
         <label>تاريخ استلام الفاتورة</label>
         <input class="input" type="date" id="invoice-receipt-date" lang="ar" required>
@@ -48,7 +49,7 @@
     function FilterByInvoiceReceiptDateReport() {
         var id = getElementValue("invoice-receipt-date");
         var url = '@Url.Action("FilterByInvoiceReceiptDateReport", "Home")' +
-            '?id=' + encodeURIComponent(id);
+            '?id=' + encodeURIComponent(id) + reportParamQuery();
 
         // Redirect to the URL
         window.location.href = url;

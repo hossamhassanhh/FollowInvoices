@@ -1,5 +1,6 @@
 <div class="report-title">@ViewBag.ViewName</div>
 <div class="form-container">
+    <partial name="_ReportParameters" />
     <div class="input-wrapper">
         <label for="exchange-case">اختر حالة الصرف</label>
         <div class="div-container">
@@ -77,7 +78,7 @@
         if (!id) { alert('يرجى اختيار حالة الصرف'); return; }
 
         var url = '@Url.Action("FilterByExchangeCaseWithDateReport", "Home")' +
-            '?id=' + encodeURIComponent(id);
+            '?id=' + encodeURIComponent(id) + reportParamQuery();
 
         // Redirect to the URL
         window.location.href = url;

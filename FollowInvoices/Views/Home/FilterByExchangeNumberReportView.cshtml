@@ -1,5 +1,6 @@
 <div class="report-title">@ViewBag.ViewName</div>
 <div class="form-container">
+    <partial name="_ReportParameters" />
     <div class="input-wrapper">
         <label>رقم طلب الصرف</label>
         <div class="div-container">
@@ -50,7 +51,7 @@
     function FilterByExchangeNumberReport() {
         var id = getElementValue("exchange-number");
         var url = '@Url.Action("FilterByExchangeNumberReport", "Home")' +
-            '?id=' + encodeURIComponent(id);
+            '?id=' + encodeURIComponent(id) + reportParamQuery();
 
         // Redirect to the URL
         window.location.href = url;

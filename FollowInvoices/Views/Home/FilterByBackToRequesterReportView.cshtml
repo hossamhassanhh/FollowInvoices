@@ -1,5 +1,6 @@
 <div class="report-title">@ViewBag.ViewName</div>
 <div class="form-container">
+    <partial name="_ReportParameters" />
     <div class="button-container">
         <button class="custom-btn" onclick="FilterByBackToRequesterReport()">تنفيذ</button>
         <button class="custom-btn" onclick="GoToQueryMainPage()">الرجوع إلي قائمة التقارير</button>
@@ -43,7 +44,7 @@
     }
     function FilterByBackToRequesterReport() {
         var id = getElementValue("invoice-receipt-date");
-        var url = '@Url.Action("FilterByBackToRequesterReport", "Home")';
+        var url = '@Url.Action("FilterByBackToRequesterReport", "Home")' + reportParamQuery();
 
         // Redirect to the URL
         window.location.href = url;

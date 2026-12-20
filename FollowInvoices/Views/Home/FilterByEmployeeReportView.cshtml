@@ -1,5 +1,6 @@
 <div class="report-title">@ViewBag.ViewName</div>
 <div class="form-container">
+    <partial name="_ReportParameters" />
     <div class="input-wrapper">
         <label>يرجي ادخال اسم الموظف</label>
         <select id="employee-name" required>
@@ -66,7 +67,7 @@
         var deliveryStatus = getElementValue("delivery-status");
         var url = '@Url.Action("FilterByEmployeeReport", "Home")' +
             '?id=' + encodeURIComponent(id) +
-            '&deliveryStatus=' + encodeURIComponent(deliveryStatus);
+            '&deliveryStatus=' + encodeURIComponent(deliveryStatus) + reportParamQuery();
 
         // Redirect to the URL
         window.location.href = url;

@@ -1,5 +1,6 @@
 <div class="report-title">@ViewBag.ViewName</div>
 <div class="form-container">
+    <partial name="_ReportParameters" />
     <div class="input-wrapper">
         <label>المورد</label>
         <div class="div-container">
@@ -104,7 +105,7 @@
         var id = (getElementValue("vendor-name") || '').trim();
         if (!id) { alert('يرجى اختيار المورد من القائمة'); return; }
         var url = '@Url.Action("FilterByVendorReport", "Home")' +
-            '?id=' + encodeURIComponent(id);
+            '?id=' + encodeURIComponent(id) + reportParamQuery();
 
         // Redirect to the URL
         window.location.href = url;

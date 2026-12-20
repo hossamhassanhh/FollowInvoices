@@ -1,16 +1,9 @@
 <div class="report-title">@ViewBag.ViewName</div>
 <div class="form-container">
+    <partial name="_ReportParameters" />
     <div class="input-wrapper">
         <label>تاريخ طلب الصرف</label>
         <input class="input" type="date" id="date" lang="ar" required>
-    </div>
-    <div class="input-wrapper">
-        <label for="area">الموقع</label>
-        <select id="area" required>
-            <option value="" selected></option>
-            <option value="الرئيسي">الرئيسي</option>
-            <option value="المعدية">المعدية</option>
-        </select>
     </div>
     <div class="button-container">        
         <button class="custom-btn" onclick="FilterByAreaAndDateReport()">تنفيذ</button>
@@ -49,13 +42,11 @@
         window.location.href = url;
     }
     function FilterByAreaAndDateReport() {
-        var id = (getElementValue("area") || '').trim();
-        if (!id) { alert('يرجى اختيار الموقع'); return; }
         var date = (getElementValue("date") || '').trim();
         if (!date) { alert('يرجى اختيار التاريخ'); return; }
         var url = '@Url.Action("FilterByAreaAndDateReport", "Home")' +
-            '?id=' + encodeURIComponent(id) +
-            '&date=' + encodeURIComponent(date);
+            '?date=' + encodeURIComponent(date) +
+            reportParamQuery();
 
         // Redirect to the URL
         window.location.href = url;

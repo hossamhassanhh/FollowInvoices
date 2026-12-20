@@ -458,6 +458,71 @@ END";
     CASE WHEN IsoNumber LIKE '%/[a-zA-Z][a-zA-Z]/[0-9][0-9]' THEN RIGHT(LTRIM(RTRIM(IsoNumber)), 2) ELSE '00' END DESC,
     TRY_CAST(LEFT(LTRIM(RTRIM(IsoNumber)), CHARINDEX('/', LTRIM(RTRIM(IsoNumber)) + '/') - 1) AS bigint) DESC";
 
+        // Shared report parameters appended to each report's WHERE clause:
+        // location = invoice entry location, year = ISO date year. Empty
+        // values disable the corresponding filter. Values are strictly
+        // validated (location is one of two known strings, year is an int),
+        // so they can be embedded safely in the query text.
+        private static string ReportFilterSqlFor(string location, string year)
+        {
+            var conditions = new List<string>();
+            string normalizedLocation = NormalizeArea(location);
+            if (normalizedLocation == "الرئيسي" || normalizedLocation == "المعدية")
+            {
+                conditions.Add("LTRIM(RTRIM(Area)) = N'" + normalizedLocation + "'");
+            }
+            if (int.TryParse((year ?? string.Empty).Trim(), out int parsedYear))
+            {
+                // Accept both "26" (ISO convention) and "2026".
+                int fullYear = parsedYear < 100 ? 2000 + parsedYear : parsedYear;
+                if (fullYear >= 2000 && fullYear <= 2100)
+                {
+                    conditions.Add("YEAR(IsoDate) = " + fullYear);
+                }
+            }
+            return conditions.Count == 0 ? string.Empty : " AND " + string.Join(" AND ", conditions);
+        }
+
+        private static List<string> GetReportYears(SqlConnection connection)
+        {
+            var years = new List<string>();
+            using (SqlCommand command = new SqlCommand(
+                @"SELECT DISTINCT RIGHT('0' + CAST(YEAR(IsoDate) % 100 AS varchar(2)), 2) AS YearPart
+                  FROM InvoiceDetails
+                  WHERE IsoDate IS NOT NULL
+                  ORDER BY YearPart DESC", connection))
+            using (SqlDataReader reader = command.ExecuteReader())
+            {
+                while (reader.Read())
+                {
+                    years.Add(reader["YearPart"].ToString());
+                }
+            }
+            return years;
+        }
+
+        // Report pages share the same Location/Year parameter block.
+        public override void OnActionExecuting(Microsoft.AspNetCore.Mvc.Filters.ActionExecutingContext context)
+        {
+            base.OnActionExecuting(context);
+            var descriptor = context.ActionDescriptor as Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor;
+            if (descriptor == null || descriptor.ActionName.IndexOf("Report", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                return;
+            }
+            string permittedArea = CheckPermittedArea();
+            ViewBag.AreaLocked = permittedArea == "alex";
+            ViewBag.DefaultArea = permittedArea == "alex" ? "المعدية" : "الرئيسي";
+            ViewBag.AreaOptions = permittedArea == "alex"
+                ? new List<string> { "المعدية" }
+                : new List<string> { "الرئيسي", "المعدية" };
+            using (SqlConnection connection = new SqlConnection(_connectionString))
+            {
+                connection.Open();
+                ViewBag.ReportYears = GetReportYears(connection);
+            }
+        }
+
         public IActionResult AddVendor()
         {            
             var vendors = new List<Vendor>();
@@ -1516,7 +1581,7 @@ ORDER BY
             return View();
         }
         [HttpGet]
-        public IActionResult FilterByTasweyatReport(string date)
+        public IActionResult FilterByTasweyatReport(string date, string location = null, string year = null)
         {
             ViewBag.ViewName = "تسويات";
             ViewBag.FilterDate = date;
@@ -1527,7 +1592,7 @@ ORDER BY
                 // Connection string
 
                 // SQL query with parameterized query
-                string sqlQuery = "SELECT \r\n  UserName AS 'اسم المستخدم',\r\n                EmployeeName AS 'اسم الموظف',\r\n                Requester AS 'الجهه الطالبه',\r\n                IsoNumber AS 'رقم الايزو',\r\n                FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ استلام الفاتورة',\r\n                ExchangeCurrency AS 'العملة',\r\n                InvoiceExchangeValue AS 'المبلغ',\r\n                FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n                InvoiceNumber AS 'رقم الفاتورة',\r\n                FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ التسليم',\r\n                FinalizeExchangeCase AS 'نوع التسليم',\r\n                VendorName AS 'اسم المورد',\r\n                ExchangeNumber AS 'رقم طلب الصرف' \r\nFROM \r\n    InvoiceDetails where FinalizeExchangeCase = @Code and FinalizeExchangeDate = @InvoiceDate order by CASE WHEN ExchangeNumber LIKE '%/[a-zA-Z][a-zA-Z]/[0-9][0-9]' THEN RIGHT(LTRIM(RTRIM(ExchangeNumber)), 2) ELSE '00' END asc, TRY_CAST(LEFT(LTRIM(RTRIM(ExchangeNumber)), CHARINDEX('/', LTRIM(RTRIM(ExchangeNumber)) + '/') - 1) AS bigint) asc";
+                string sqlQuery = "SELECT \r\n  UserName AS 'اسم المستخدم',\r\n                EmployeeName AS 'اسم الموظف',\r\n                Requester AS 'الجهه الطالبه',\r\n                IsoNumber AS 'رقم الايزو',\r\n                FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ استلام الفاتورة',\r\n                ExchangeCurrency AS 'العملة',\r\n                InvoiceExchangeValue AS 'المبلغ',\r\n                FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n                InvoiceNumber AS 'رقم الفاتورة',\r\n                FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ التسليم',\r\n                FinalizeExchangeCase AS 'نوع التسليم',\r\n                VendorName AS 'اسم المورد',\r\n                ExchangeNumber AS 'رقم طلب الصرف' \r\nFROM \r\n    InvoiceDetails where FinalizeExchangeCase = @Code and FinalizeExchangeDate = @InvoiceDate" + ReportFilterSqlFor(location, year) + " order by CASE WHEN ExchangeNumber LIKE '%/[a-zA-Z][a-zA-Z]/[0-9][0-9]' THEN RIGHT(LTRIM(RTRIM(ExchangeNumber)), 2) ELSE '00' END asc, TRY_CAST(LEFT(LTRIM(RTRIM(ExchangeNumber)), CHARINDEX('/', LTRIM(RTRIM(ExchangeNumber)) + '/') - 1) AS bigint) asc";
                 //string sqlQuery = "SELECT \r\n    one.EmployeeName As 'اسم الموظف',\r\n FORMAT(two.Dat, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n    two.InvoiceStatus AS 'حالة القاتورة',\r\n    one.Requester AS 'الجهه الطالبة',\r\n    FORMAT(one.Dat, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستحقاق', \r\n    one.SapStatus AS 'حالة الفاتورة على ساب', \r\n    one.Currency AS 'العملة', \r\n    one.Valu AS 'قيمة الفاتورة', \r\n    one.VendorName AS 'اسم المورد', \r\n    one.VendorCode AS 'كود المورد',\r\n    one.Contrac AS 'وصف العقد', \r\n    one.Descriptio AS 'وصف الفاتورة', \r\n    one.InvoiceNumber AS 'رقم الفاتورة', \r\n    one.IsoDate AS 'تاريخ الايزو', \r\n    one.IsoNumber AS 'رقم الايزو', \r\n    one.Id AS 'رقم استعلام ساب'\r\nFROM \r\n    InvoiceDetails AS one \r\nJOIN \r\n    [dbo].[History] AS two ON one.InvoiceNumber = two.Id \r\nWHERE \r\n    one.Id = @Code";
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
@@ -1586,7 +1651,7 @@ ORDER BY
             return View();
         }
         [HttpGet]
-        public IActionResult FilterBy7sabatReport(string date)
+        public IActionResult FilterBy7sabatReport(string date, string location = null, string year = null)
         {
             ViewBag.ViewName = "الحسابات";
             ViewBag.FilterDate = date;
@@ -1597,7 +1662,7 @@ ORDER BY
                 // Connection string
 
                 // SQL query with parameterized query
-                string sqlQuery = "SELECT \r\n UserName AS 'اسم المستخدم',\r\n                EmployeeName AS 'اسم الموظف',\r\n                Requester AS 'الجهه الطالبه',\r\n                IsoNumber AS 'رقم الايزو',\r\n                FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ استلام الفاتورة',\r\n                ExchangeCurrency AS 'العملة',\r\n                InvoiceExchangeValue AS 'المبلغ',\r\n                FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n                InvoiceNumber AS 'رقم الفاتورة',\r\n                FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ التسليم',\r\n                FinalizeExchangeCase AS 'نوع التسليم',\r\n                VendorName AS 'اسم المورد',\r\n                ExchangeNumber AS 'رقم طلب الصرف'  \r\nFROM \r\n    InvoiceDetails where FinalizeExchangeCase = @Code and FinalizeExchangeDate = @InvoiceDate order by CASE WHEN ExchangeNumber LIKE '%/[a-zA-Z][a-zA-Z]/[0-9][0-9]' THEN RIGHT(LTRIM(RTRIM(ExchangeNumber)), 2) ELSE '00' END asc, TRY_CAST(LEFT(LTRIM(RTRIM(ExchangeNumber)), CHARINDEX('/', LTRIM(RTRIM(ExchangeNumber)) + '/') - 1) AS bigint) asc";
+                string sqlQuery = "SELECT \r\n UserName AS 'اسم المستخدم',\r\n                EmployeeName AS 'اسم الموظف',\r\n                Requester AS 'الجهه الطالبه',\r\n                IsoNumber AS 'رقم الايزو',\r\n                FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ استلام الفاتورة',\r\n                ExchangeCurrency AS 'العملة',\r\n                InvoiceExchangeValue AS 'المبلغ',\r\n                FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n                InvoiceNumber AS 'رقم الفاتورة',\r\n                FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ التسليم',\r\n                FinalizeExchangeCase AS 'نوع التسليم',\r\n                VendorName AS 'اسم المورد',\r\n                ExchangeNumber AS 'رقم طلب الصرف'  \r\nFROM \r\n    InvoiceDetails where FinalizeExchangeCase = @Code and FinalizeExchangeDate = @InvoiceDate" + ReportFilterSqlFor(location, year) + " order by CASE WHEN ExchangeNumber LIKE '%/[a-zA-Z][a-zA-Z]/[0-9][0-9]' THEN RIGHT(LTRIM(RTRIM(ExchangeNumber)), 2) ELSE '00' END asc, TRY_CAST(LEFT(LTRIM(RTRIM(ExchangeNumber)), CHARINDEX('/', LTRIM(RTRIM(ExchangeNumber)) + '/') - 1) AS bigint) asc";
                 //string sqlQuery = "SELECT \r\n    one.EmployeeName As 'اسم الموظف',\r\n FORMAT(two.Dat, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n    two.InvoiceStatus AS 'حالة القاتورة',\r\n    one.Requester AS 'الجهه الطالبة',\r\n    FORMAT(one.Dat, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستحقاق', \r\n    one.SapStatus AS 'حالة الفاتورة على ساب', \r\n    one.Currency AS 'العملة', \r\n    one.Valu AS 'قيمة الفاتورة', \r\n    one.VendorName AS 'اسم المورد', \r\n    one.VendorCode AS 'كود المورد',\r\n    one.Contrac AS 'وصف العقد', \r\n    one.Descriptio AS 'وصف الفاتورة', \r\n    one.InvoiceNumber AS 'رقم الفاتورة', \r\n    one.IsoDate AS 'تاريخ الايزو', \r\n    one.IsoNumber AS 'رقم الايزو', \r\n    one.Id AS 'رقم استعلام ساب'\r\nFROM \r\n    InvoiceDetails AS one \r\nJOIN \r\n    [dbo].[History] AS two ON one.InvoiceNumber = two.Id \r\nWHERE \r\n    one.Id = @Code";
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
@@ -1655,7 +1720,7 @@ ORDER BY
             return View();
         }
         [HttpGet]
-        public IActionResult FilterByMasrafyaReport(string date)
+        public IActionResult FilterByMasrafyaReport(string date, string location = null, string year = null)
         {
             ViewBag.ViewName = "المصرفية";
             ViewBag.FilterDate = date;
@@ -1666,7 +1731,7 @@ ORDER BY
                 // Connection string
 
                 // SQL query with parameterized query
-                string sqlQuery = "SELECT \r\n  UserName AS 'اسم المستخدم',\r\n                EmployeeName AS 'اسم الموظف',\r\n                Requester AS 'الجهه الطالبه',\r\n                IsoNumber AS 'رقم الايزو',\r\n                FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ استلام الفاتورة',\r\n                ExchangeCurrency AS 'العملة',\r\n                InvoiceExchangeValue AS 'المبلغ',\r\n                FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n                InvoiceNumber AS 'رقم الفاتورة',\r\n                FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ التسليم',\r\n                FinalizeExchangeCase AS 'نوع التسليم',\r\n                VendorName AS 'اسم المورد',\r\n                ExchangeNumber AS 'رقم طلب الصرف' FROM \r\n    InvoiceDetails where FinalizeExchangeCase = @Code and FinalizeExchangeDate = @InvoiceDate order by CASE WHEN ExchangeNumber LIKE '%/[a-zA-Z][a-zA-Z]/[0-9][0-9]' THEN RIGHT(LTRIM(RTRIM(ExchangeNumber)), 2) ELSE '00' END asc, TRY_CAST(LEFT(LTRIM(RTRIM(ExchangeNumber)), CHARINDEX('/', LTRIM(RTRIM(ExchangeNumber)) + '/') - 1) AS bigint) asc";
+                string sqlQuery = "SELECT \r\n  UserName AS 'اسم المستخدم',\r\n                EmployeeName AS 'اسم الموظف',\r\n                Requester AS 'الجهه الطالبه',\r\n                IsoNumber AS 'رقم الايزو',\r\n                FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ استلام الفاتورة',\r\n                ExchangeCurrency AS 'العملة',\r\n                InvoiceExchangeValue AS 'المبلغ',\r\n                FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n                InvoiceNumber AS 'رقم الفاتورة',\r\n                FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ التسليم',\r\n                FinalizeExchangeCase AS 'نوع التسليم',\r\n                VendorName AS 'اسم المورد',\r\n                ExchangeNumber AS 'رقم طلب الصرف' FROM \r\n    InvoiceDetails where FinalizeExchangeCase = @Code and FinalizeExchangeDate = @InvoiceDate" + ReportFilterSqlFor(location, year) + " order by CASE WHEN ExchangeNumber LIKE '%/[a-zA-Z][a-zA-Z]/[0-9][0-9]' THEN RIGHT(LTRIM(RTRIM(ExchangeNumber)), 2) ELSE '00' END asc, TRY_CAST(LEFT(LTRIM(RTRIM(ExchangeNumber)), CHARINDEX('/', LTRIM(RTRIM(ExchangeNumber)) + '/') - 1) AS bigint) asc";
                 //string sqlQuery = "SELECT \r\n    one.EmployeeName As 'اسم الموظف',\r\n FORMAT(two.Dat, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n    two.InvoiceStatus AS 'حالة القاتورة',\r\n    one.Requester AS 'الجهه الطالبة',\r\n    FORMAT(one.Dat, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستحقاق', \r\n    one.SapStatus AS 'حالة الفاتورة على ساب', \r\n    one.Currency AS 'العملة', \r\n    one.Valu AS 'قيمة الفاتورة', \r\n    one.VendorName AS 'اسم المورد', \r\n    one.VendorCode AS 'كود المورد',\r\n    one.Contrac AS 'وصف العقد', \r\n    one.Descriptio AS 'وصف الفاتورة', \r\n    one.InvoiceNumber AS 'رقم الفاتورة', \r\n    one.IsoDate AS 'تاريخ الايزو', \r\n    one.IsoNumber AS 'رقم الايزو', \r\n    one.Id AS 'رقم استعلام ساب'\r\nFROM \r\n    InvoiceDetails AS one \r\nJOIN \r\n    [dbo].[History] AS two ON one.InvoiceNumber = two.Id \r\nWHERE \r\n    one.Id = @Code";
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
@@ -1724,7 +1789,7 @@ ORDER BY
             return View();
         }
         [HttpGet]
-        public IActionResult FilterByMuraja3aReport(string date)
+        public IActionResult FilterByMuraja3aReport(string date, string location = null, string year = null)
         {
             ViewBag.ViewName = "المراجعة";
             ViewBag.FilterDate = date;
@@ -1736,7 +1801,7 @@ ORDER BY
                 // Connection string
 
                 // SQL query with parameterized query
-                string sqlQuery = "SELECT \r\n  UserName AS 'اسم المستخدم',\r\n                EmployeeName AS 'اسم الموظف',\r\n                Requester AS 'الجهه الطالبه',\r\n                IsoNumber AS 'رقم الايزو',\r\n                FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ استلام الفاتورة',\r\n                ExchangeCurrency AS 'العملة',\r\n                InvoiceExchangeValue AS 'المبلغ',\r\n                FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n                InvoiceNumber AS 'رقم الفاتورة',\r\n                FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد',\r\n                RTRIM(FinalizeExchangeCase) AS 'تسليم القيود',\r\n                VendorName AS 'اسم المورد',\r\n                ExchangeNumber AS 'رقم طلب الصرف' \r\nFROM \r\n    InvoiceDetails where FinalizeExchangeCase = @Code and FinalizeExchangeDate = @InvoiceDate order by CASE WHEN ExchangeNumber LIKE '%/[a-zA-Z][a-zA-Z]/[0-9][0-9]' THEN RIGHT(LTRIM(RTRIM(ExchangeNumber)), 2) ELSE '00' END asc, TRY_CAST(LEFT(LTRIM(RTRIM(ExchangeNumber)), CHARINDEX('/', LTRIM(RTRIM(ExchangeNumber)) + '/') - 1) AS bigint) asc";
+                string sqlQuery = "SELECT \r\n  UserName AS 'اسم المستخدم',\r\n                EmployeeName AS 'اسم الموظف',\r\n                Requester AS 'الجهه الطالبه',\r\n                IsoNumber AS 'رقم الايزو',\r\n                FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ استلام الفاتورة',\r\n                ExchangeCurrency AS 'العملة',\r\n                InvoiceExchangeValue AS 'المبلغ',\r\n                FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n                InvoiceNumber AS 'رقم الفاتورة',\r\n                FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد',\r\n                RTRIM(FinalizeExchangeCase) AS 'تسليم القيود',\r\n                VendorName AS 'اسم المورد',\r\n                ExchangeNumber AS 'رقم طلب الصرف' \r\nFROM \r\n    InvoiceDetails where FinalizeExchangeCase = @Code and FinalizeExchangeDate = @InvoiceDate" + ReportFilterSqlFor(location, year) + " order by CASE WHEN ExchangeNumber LIKE '%/[a-zA-Z][a-zA-Z]/[0-9][0-9]' THEN RIGHT(LTRIM(RTRIM(ExchangeNumber)), 2) ELSE '00' END asc, TRY_CAST(LEFT(LTRIM(RTRIM(ExchangeNumber)), CHARINDEX('/', LTRIM(RTRIM(ExchangeNumber)) + '/') - 1) AS bigint) asc";
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
@@ -1794,14 +1859,14 @@ ORDER BY
             return View();
         }
         [HttpGet]
-        public IActionResult AllVoicesReport()
+        public IActionResult AllVoicesReport(string location = null, string year = null)
         {
             ViewBag.ViewName = "استعلام عن الكل";
             try
             {
                 // SQL query with parameterized query
                 //string sqlQuery = "SELECT \r\n    one.EmployeeName As 'اسم الموظف',\r\n FORMAT(two.Dat, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n    two.InvoiceStatus AS 'حالة القاتورة',\r\n    one.Requester AS 'الجهه الطالبة',\r\n    FORMAT(one.Dat, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستحقاق', \r\n    one.SapStatus AS 'حالة الفاتورة على ساب', \r\n    one.Currency AS 'العملة', \r\n    one.Valu AS 'قيمة الفاتورة', \r\n    one.VendorName AS 'اسم المورد', \r\n    one.VendorCode AS 'كود المورد',\r\n    one.Contrac AS 'وصف العقد', \r\n    one.Descriptio AS 'وصف الفاتورة', \r\n    one.InvoiceNumber AS 'رقم الفاتورة', \r\n    one.IsoDate AS 'تاريخ الايزو', \r\n    one.IsoNumber AS 'رقم الايزو', \r\n    one.Id AS 'رقم استعلام ساب'\r\nFROM \r\n    InvoiceDetails AS one \r\nJOIN \r\n    [dbo].[History] AS two ON one.InvoiceNumber = two.Id";
-                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود', RTRIM(ExchangeCase) AS 'حالة طلب الصرف', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails";
+                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود', RTRIM(ExchangeCase) AS 'حالة طلب الصرف', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails WHERE 1 = 1" + ReportFilterSqlFor(location, year);
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
@@ -1854,7 +1919,7 @@ ORDER BY
             return View();
         }
         [HttpGet]
-        public IActionResult FilterByExchangeCaseWithDateReport(string id)
+        public IActionResult FilterByExchangeCaseWithDateReport(string id, string location = null, string year = null)
         {
             ViewBag.ViewName = "استعلام بحالة طلب الصرف";
             id = (id ?? string.Empty).Trim();
@@ -1864,7 +1929,7 @@ ORDER BY
                 // Connection string
 
                 // SQL query with parameterized query
-                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو'\r\nFROM \r\n    InvoiceDetails where LTRIM(RTRIM(ExchangeCase)) = @Code";
+                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو'\r\nFROM \r\n    InvoiceDetails where LTRIM(RTRIM(ExchangeCase)) = @Code" + ReportFilterSqlFor(location, year);
                 //string sqlQuery = "SELECT \r\n    one.EmployeeName As 'اسم الموظف',\r\n FORMAT(two.Dat, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n    two.InvoiceStatus AS 'حالة القاتورة',\r\n    one.Requester AS 'الجهه الطالبة',\r\n    FORMAT(one.Dat, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستحقاق', \r\n    one.SapStatus AS 'حالة الفاتورة على ساب', \r\n    one.Currency AS 'العملة', \r\n    one.Valu AS 'قيمة الفاتورة', \r\n    one.VendorName AS 'اسم المورد', \r\n    one.VendorCode AS 'كود المورد',\r\n    one.Contrac AS 'وصف العقد', \r\n    one.Descriptio AS 'وصف الفاتورة', \r\n    one.InvoiceNumber AS 'رقم الفاتورة', \r\n    one.IsoDate AS 'تاريخ الايزو', \r\n    one.IsoNumber AS 'رقم الايزو', \r\n    one.Id AS 'رقم استعلام ساب'\r\nFROM \r\n    InvoiceDetails AS one \r\nJOIN \r\n    [dbo].[History] AS two ON one.InvoiceNumber = two.Id \r\nWHERE \r\n    one.Id = @Code";
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
@@ -1921,7 +1986,7 @@ ORDER BY
             return View();
         }
         [HttpGet]
-        public IActionResult FilterBySapTempCodeReport(string id)
+        public IActionResult FilterBySapTempCodeReport(string id, string location = null, string year = null)
         {
             ViewBag.ViewName = "استعلام برقم الايزو";
             try
@@ -1936,7 +2001,7 @@ ORDER BY
                     : "(IsoNumber = @Code OR IsoNumber LIKE @Code + '/%')";
                 string checkInvoiceValue2 = "SELECT InvoiceValue2 \r\nFROM \r\n    InvoiceDetails where " + isoMatch;
                 // SQL query with parameterized query
-                string sqlQuery = "SELECT \r\n  FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\nIsoNumber AS 'رقم الايزو' \r\nFROM \r\n    InvoiceDetails where IsoNumber = @Code";
+                string sqlQuery = "SELECT \r\n  FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\nIsoNumber AS 'رقم الايزو' \r\nFROM \r\n    InvoiceDetails where IsoNumber = @Code" + ReportFilterSqlFor(location, year);
                 //string sqlQuery = "SELECT \r\n    one.EmployeeName As 'اسم الموظف',\r\n FORMAT(two.Dat, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n    two.InvoiceStatus AS 'حالة القاتورة',\r\n    one.Requester AS 'الجهه الطالبة',\r\n    FORMAT(one.Dat, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستحقاق', \r\n    one.SapStatus AS 'حالة الفاتورة على ساب', \r\n    one.Currency AS 'العملة', \r\n    one.Valu AS 'قيمة الفاتورة', \r\n    one.VendorName AS 'اسم المورد', \r\n    one.VendorCode AS 'كود المورد',\r\n    one.Contrac AS 'وصف العقد', \r\n    one.Descriptio AS 'وصف الفاتورة', \r\n    one.InvoiceNumber AS 'رقم الفاتورة', \r\n    one.IsoDate AS 'تاريخ الايزو', \r\n    one.IsoNumber AS 'رقم الايزو', \r\n    one.Id AS 'رقم استعلام ساب'\r\nFROM \r\n    InvoiceDetails AS one \r\nJOIN \r\n    [dbo].[History] AS two ON one.InvoiceNumber = two.Id \r\nWHERE \r\n    one.Id = @Code";
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
@@ -1951,7 +2016,7 @@ ORDER BY
                         // Check if a valid number was returned
                         if (result == DBNull.Value || result == null)
                         {
-                            sqlQuery = "SELECT \r\n  FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو'\r\n,\r\n IsoNumber AS 'رقم الايزو' FROM \r\n    InvoiceDetails where " + isoMatch;
+                            sqlQuery = "SELECT \r\n  FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو'\r\n,\r\n IsoNumber AS 'رقم الايزو' FROM \r\n    InvoiceDetails where " + isoMatch + ReportFilterSqlFor(location, year);
                         }
                     }
                     // Execute your SQL query using the connection
@@ -2005,7 +2070,7 @@ ORDER BY
             return View();
         }
         [HttpGet]
-        public IActionResult FilterByInvoiceNumberReport(string id)
+        public IActionResult FilterByInvoiceNumberReport(string id, string location = null, string year = null)
         {
             ViewBag.ViewName = "استعلام برقم الفاتورة";
             try
@@ -2016,7 +2081,7 @@ ORDER BY
                 string queryCheckInvoiceValue2 = "SELECT InvoiceValue2 AS 'قيمة الفاتورة  ٢' FROM InvoiceDetails  where InvoiceNumber = @Code";
 
                 // SQL query with parameterized query
-                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم',\r\n  FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة ٢', \r\n    Currency1 AS 'العملة ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة ١', \r\n InvoiceNumber AS 'رقم الفاتورة', \r\n    VendorName AS 'اسم المورد', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where InvoiceNumber = @Code";
+                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم',\r\n  FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة ٢', \r\n    Currency1 AS 'العملة ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة ١', \r\n InvoiceNumber AS 'رقم الفاتورة', \r\n    VendorName AS 'اسم المورد', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where InvoiceNumber = @Code" + ReportFilterSqlFor(location, year);
                 //string sqlQuery = "SELECT \r\n    one.EmployeeName As 'اسم الموظف',\r\n FORMAT(two.Dat, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n    two.InvoiceStatus AS 'حالة القاتورة',\r\n    one.Requester AS 'الجهه الطالبة',\r\n    FORMAT(one.Dat, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستحقاق', \r\n    one.SapStatus AS 'حالة الفاتورة على ساب', \r\n    one.Currency AS 'العملة', \r\n    one.Valu AS 'قيمة الفاتورة', \r\n    one.VendorName AS 'اسم المورد', \r\n    one.VendorCode AS 'كود المورد',\r\n    one.Contrac AS 'وصف العقد', \r\n    one.Descriptio AS 'وصف الفاتورة', \r\n    one.InvoiceNumber AS 'رقم الفاتورة', \r\n    one.IsoDate AS 'تاريخ الايزو', \r\n    one.IsoNumber AS 'رقم الايزو', \r\n    one.Id AS 'رقم استعلام ساب'\r\nFROM \r\n    InvoiceDetails AS one \r\nJOIN \r\n    [dbo].[History] AS two ON one.InvoiceNumber = two.Id \r\nWHERE \r\n    one.Id = @Code";
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
@@ -2030,7 +2095,7 @@ ORDER BY
                         // Check if a valid number was returned
                         if (result == DBNull.Value || result == null)
                         {
-                            sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم',\r\n  FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency1 AS 'العملة ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة ١', \r\n InvoiceNumber AS 'رقم الفاتورة', \r\n    VendorName AS 'اسم المورد', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where InvoiceNumber = @Code";
+                            sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم',\r\n  FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency1 AS 'العملة ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة ١', \r\n InvoiceNumber AS 'رقم الفاتورة', \r\n    VendorName AS 'اسم المورد', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where InvoiceNumber = @Code" + ReportFilterSqlFor(location, year);
                         }
                     }
 
@@ -2085,7 +2150,7 @@ ORDER BY
             return View();
         }
         [HttpGet]
-        public IActionResult FilterByExchangeNumberReport(string id)
+        public IActionResult FilterByExchangeNumberReport(string id, string location = null, string year = null)
         {
             ViewBag.ViewName = "استعلام برقم طلب الصرف";
             ViewBag.FilterDate = id;
@@ -2099,7 +2164,7 @@ ORDER BY
                     : "(ExchangeNumber = @Code OR ExchangeNumber LIKE @Code + '/%')";
 
                 // SQL query with parameterized query
-                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where " + exchangeMatch;
+                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where " + exchangeMatch + ReportFilterSqlFor(location, year);
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
@@ -2156,7 +2221,7 @@ ORDER BY
             return View();
         }
         [HttpGet]
-        public IActionResult FilterByInvoiceValueReport(string id)
+        public IActionResult FilterByInvoiceValueReport(string id, string location = null, string year = null)
         {
             ViewBag.ViewName = "استعلام بقيمة الفاتورة";
             try
@@ -2164,7 +2229,7 @@ ORDER BY
                 ViewBag.Code = id;
 
                 // SQL query with parameterized query
-                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where InvoiceExchangeValue = @Code";
+                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where InvoiceExchangeValue = @Code" + ReportFilterSqlFor(location, year);
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
@@ -2221,7 +2286,7 @@ ORDER BY
             return View();
         }
         [HttpGet]
-        public IActionResult FilterByRequesterReport(string id)
+        public IActionResult FilterByRequesterReport(string id, string location = null, string year = null)
         {
             ViewBag.ViewName = "استعلام بالجهة الطالبة";
             try
@@ -2229,7 +2294,7 @@ ORDER BY
                 ViewBag.Code = id;
 
                 // SQL query with parameterized query
-                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where Requester = @Code";
+                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where Requester = @Code" + ReportFilterSqlFor(location, year);
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
@@ -2286,7 +2351,7 @@ ORDER BY
             return View();
         }
         [HttpGet]
-        public IActionResult FilterByVendorReport(string id)
+        public IActionResult FilterByVendorReport(string id, string location = null, string year = null)
         {
             ViewBag.ViewName = "استعلام باسم المورد";
             try
@@ -2294,7 +2359,7 @@ ORDER BY
                 ViewBag.Code = id;
 
                 // SQL query with parameterized query
-                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود', RTRIM(ExchangeCase) AS 'حالة طلب الصرف', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where VendorName = @Code";
+                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود', RTRIM(ExchangeCase) AS 'حالة طلب الصرف', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where VendorName = @Code" + ReportFilterSqlFor(location, year);
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
@@ -2352,7 +2417,7 @@ ORDER BY
             return View();
         }
         [HttpGet]
-        public IActionResult FilterByEmployeeReport(string id, string deliveryStatus)
+        public IActionResult FilterByEmployeeReport(string id, string deliveryStatus, string location = null, string year = null)
         {
             ViewBag.ViewName = "استعلام باسم الموظف";
             ViewBag.AlwaysShowColumns = "تسليم القيود|تاريخ تسليم القيد";
@@ -2361,7 +2426,7 @@ ORDER BY
                 ViewBag.Code = id;
 
                 // SQL query with parameterized query
-                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where EmployeeName = @Code";
+                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where EmployeeName = @Code" + ReportFilterSqlFor(location, year);
 
                 // Filter by the delivery of entries (تسليم القيود): empty or not
                 if (deliveryStatus == "empty")
@@ -2442,7 +2507,7 @@ ORDER BY
                 ViewBag.Code = id;
 
                 // SQL query with parameterized query
-                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where InvoiceDate = @Code";
+                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where InvoiceDate = @Code" + ReportFilterSqlFor(location, year);
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
@@ -2527,7 +2592,7 @@ ORDER BY
     IsoNumber AS 'رقم الايزو'
 FROM 
     InvoiceDetails 
-WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days";
+WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days" + ReportFilterSqlFor(location, year);
 
                 // Filter by delivery of entries (تسليم القيود): empty or not.
                 if (deliveryStatus == "empty")
@@ -2588,7 +2653,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
             return View();
         }
         [HttpGet]
-        public IActionResult FilterByInvoiceReceiptDateReport(string id)
+        public IActionResult FilterByInvoiceReceiptDateReport(string id, string location = null, string year = null)
         {
             ViewBag.ViewName = "استعلام بتاريخ استلام الفاتورة";
             ViewBag.FilterDate = id;
@@ -2597,7 +2662,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                 ViewBag.Code = id;
 
                 // SQL query with parameterized query
-                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where InvoiceReceiptDate = @Code";
+                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where InvoiceReceiptDate = @Code" + ReportFilterSqlFor(location, year);
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
@@ -2654,7 +2719,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
             return View();
         }
         [HttpGet]
-        public IActionResult FilterByBackToVendorReport(string id)
+        public IActionResult FilterByBackToVendorReport(string id, string location = null, string year = null)
         {
             ViewBag.ViewName = "استعلام عن ارجاع فاتورة للمورد";
             try
@@ -2662,11 +2727,11 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                 string sqlQuery = "";
                 if (id == "كل الموردين")
                 {
-                    sqlQuery = "SELECT SendToVendorDate As 'تاريخ ارجاع الفاتورة للمورد', \r\n  UserName As 'اسم المستخدم', \r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where SendToVendorDate is not null";
+                    sqlQuery = "SELECT SendToVendorDate As 'تاريخ ارجاع الفاتورة للمورد', \r\n  UserName As 'اسم المستخدم', \r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where SendToVendorDate is not null" + ReportFilterSqlFor(location, year);
                 }
                 else
                 {
-                    sqlQuery = "SELECT SendToVendorDate As 'تاريخ ارجاع الفاتورة للمورد', \r\n  UserName As 'اسم المستخدم', \r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where VendorName = @VendorName and SendToVendorDate is not null";
+                    sqlQuery = "SELECT SendToVendorDate As 'تاريخ ارجاع الفاتورة للمورد', \r\n  UserName As 'اسم المستخدم', \r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where VendorName = @VendorName and SendToVendorDate is not null" + ReportFilterSqlFor(location, year);
                 }                
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
@@ -2723,14 +2788,14 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
             return View();
         }
         [HttpGet]
-        public IActionResult FilterByBackToRequesterReport()
+        public IActionResult FilterByBackToRequesterReport(string location = null, string year = null)
         {
             ViewBag.ViewName = "استعلام عن ارجاع طلب الصرف للجهة الطالبة";
             try
             {
 
                 // SQL query with parameterized query
-                string sqlQuery = "SELECT SendToRequesterDate As 'تاريخ ارجاع طلب الصرف للجهة الطالبة', \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where ToRequesterDate is not null";
+                string sqlQuery = "SELECT SendToRequesterDate As 'تاريخ ارجاع طلب الصرف للجهة الطالبة', \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where ToRequesterDate is not null" + ReportFilterSqlFor(location, year);
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
@@ -2786,15 +2851,15 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
             return View();
         }
         [HttpGet]
-        public IActionResult FilterByAreaReport(string id)
+        public IActionResult FilterByAreaReport(string location = null, string year = null)
         {
             ViewBag.ViewName = "استعلام بالموقع";
             try
             {
-                ViewBag.Code = id;
+                ViewBag.Code = location;
 
                 // SQL query with parameterized query
-                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails where Area = @Code";
+                string sqlQuery = "SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\nFROM \r\n    InvoiceDetails WHERE 1 = 1" + ReportFilterSqlFor(location, year);
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
@@ -2803,9 +2868,6 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                     // Execute your SQL query using the connection
                     using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
-                        // Add parameters to the command
-                        command.Parameters.AddWithValue("@Code", id);
-
                         // Execute the command and retrieve data
                         using (SqlDataAdapter adapter = new SqlDataAdapter(command))
                         {
@@ -2851,16 +2913,16 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
             return View();
         }
         [HttpGet]
-        public IActionResult FilterByAreaAndDateReport(string id, string date)
+        public IActionResult FilterByAreaAndDateReport(string location = null, string year = null, string date = null)
         {
             ViewBag.ViewName = "استعلام بالموقع و التاريخ";
             ViewBag.FilterDate = date;
             try
             {
-                ViewBag.Code = id;
+                ViewBag.Code = location;
 
                 // SQL query with parameterized query
-                string sqlQuery = $"SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\n, FinalizeExchangeDate AS 'تاريخ طلب الصرف'\r\nFROM \r\n    InvoiceDetails where Area = @Code and FinalizeExchangeDate = @FinalizeExchangeDate";
+                string sqlQuery = $"SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\n, FinalizeExchangeDate AS 'تاريخ طلب الصرف'\r\nFROM \r\n    InvoiceDetails WHERE 1 = 1 and FinalizeExchangeDate = @FinalizeExchangeDate" + ReportFilterSqlFor(location, year);
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
@@ -2870,7 +2932,6 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                     using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
-                        command.Parameters.AddWithValue("@Code", id);
                         command.Parameters.AddWithValue("@FinalizeExchangeDate", date);
                         // Execute the command and retrieve data
                         using (SqlDataAdapter adapter = new SqlDataAdapter(command))
@@ -2917,17 +2978,17 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
             return View();
         }
         [HttpGet]
-        public IActionResult FilterByAreaAndDateAndCaseReport(string id, string date, string exchangeCase)
+        public IActionResult FilterByAreaAndDateAndCaseReport(string location = null, string year = null, string date = null, string exchangeCase = null)
         {
             ViewBag.ViewName = "استعلام بالموقع و التاريخ و حالة الصرف";
             ViewBag.FilterDate = date + " - " + exchangeCase;
             ViewBag.AlwaysShowColumns = "تسليم القيود|تاريخ تسليم القيد";
             try
             {
-                ViewBag.Code = id;
+                ViewBag.Code = location;
 
                 // SQL query with parameterized query
-                string sqlQuery = $"SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\n, FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود'\r\nFROM \r\n    InvoiceDetails where Area = @Code and FinalizeExchangeDate = @FinalizeExchangeDate and FinalizeExchangeCase = @ExchangeCase order by CASE WHEN ExchangeNumber LIKE '%/[a-zA-Z][a-zA-Z]/[0-9][0-9]' THEN RIGHT(LTRIM(RTRIM(ExchangeNumber)), 2) ELSE '00' END asc, TRY_CAST(LEFT(LTRIM(RTRIM(ExchangeNumber)), CHARINDEX('/', LTRIM(RTRIM(ExchangeNumber)) + '/') - 1) AS bigint) asc";
+                string sqlQuery = $"SELECT \r\n  UserName As 'اسم المستخدم', \r\n  EmployeeName As 'اسم الموظف', ExchangeNumber As 'رقم طلب الصرف',\r\n FORMAT(InvoiceReceiptDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الاستلام',\r\n FORMAT(InvoiceDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الفاتورة',\r\n    FORMAT(ToRequesterDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ الارسال للجهة الطالبة',\r\n    Requester AS 'الجهه الطالبة',\r\n                ExchangeCurrency AS 'عملة طلب الصرف',\r\n                InvoiceExchangeValue AS 'مبلغ طلب الصرف', \r\n    Currency2 AS 'العملة  ٢', \r\n    InvoiceValue2 AS 'قيمة الفاتورة  ٢', \r\n    Currency1 AS 'العملة  ١', \r\n    InvoiceValue1 AS 'قيمة الفاتورة  ١', \r\n    VendorName AS 'اسم المورد', \r\n    InvoiceNumber AS 'رقم الفاتورة', \r\n    IsoDate AS 'تاريخ الايزو', \r\n    IsoNumber AS 'رقم الايزو'\r\n, FORMAT(FinalizeExchangeDate, 'dd MMMM yyyy', 'ar-EG') AS 'تاريخ تسليم القيد', RTRIM(FinalizeExchangeCase) AS 'تسليم القيود'\r\nFROM \r\n    InvoiceDetails WHERE 1 = 1 and FinalizeExchangeDate = @FinalizeExchangeDate and FinalizeExchangeCase = @ExchangeCase" + ReportFilterSqlFor(location, year) + " order by CASE WHEN ExchangeNumber LIKE '%/[a-zA-Z][a-zA-Z]/[0-9][0-9]' THEN RIGHT(LTRIM(RTRIM(ExchangeNumber)), 2) ELSE '00' END asc, TRY_CAST(LEFT(LTRIM(RTRIM(ExchangeNumber)), CHARINDEX('/', LTRIM(RTRIM(ExchangeNumber)) + '/') - 1) AS bigint) asc";
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
                 {
@@ -2937,7 +2998,6 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                     using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
                         // Add parameters to the command
-                        command.Parameters.AddWithValue("@Code", id);
                         command.Parameters.AddWithValue("@FinalizeExchangeDate", date);
                         command.Parameters.AddWithValue("@ExchangeCase", exchangeCase);
 

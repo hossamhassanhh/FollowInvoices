@@ -1,5 +1,6 @@
 <div class="report-title">@ViewBag.ViewName</div>
 <div class="form-container">
+    <partial name="_ReportParameters" />
     <div class="input-wrapper">
         <label>الجهة الطالبة</label>
         <select id="requester" required>
@@ -75,7 +76,7 @@
     function FilterByRequesterReport() {
         var id = getElementValue("requester");
         var url = '@Url.Action("FilterByRequesterReport", "Home")' +
-            '?id=' + encodeURIComponent(id);
+            '?id=' + encodeURIComponent(id) + reportParamQuery();
 
         // Redirect to the URL
         window.location.href = url;

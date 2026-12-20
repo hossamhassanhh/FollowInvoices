@@ -1,5 +1,6 @@
 <div class="report-title">@ViewBag.ViewName</div>
 <div class="form-container">
+    <partial name="_ReportParameters" />
     <div class="input-wrapper">
         <label for="days">عمر الفاتورة</label>
         <select id="days" required>
@@ -48,7 +49,7 @@
         var deliveryStatus = getElementValue("delivery-status");
         var url = '@Url.Action("FilterByInvoiceAgeReport", "Home")' +
             '?days=' + encodeURIComponent(days) +
-            '&deliveryStatus=' + encodeURIComponent(deliveryStatus);
+            '&deliveryStatus=' + encodeURIComponent(deliveryStatus) + reportParamQuery();
         window.location.href = url;
     }
     function GoToHomePage() {

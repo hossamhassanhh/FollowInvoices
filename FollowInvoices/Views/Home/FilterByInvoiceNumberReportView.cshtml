@@ -1,5 +1,6 @@
 <div class="report-title">@ViewBag.ViewName</div>
 <div class="form-container">
+    <partial name="_ReportParameters" />
     <div class="input-wrapper">
         <label>رقم الفاتورة</label>
         <div class="div-container">
@@ -50,7 +51,7 @@
     function FilterByInvoiceNumberReport() {
         var id = getElementValue("invoice-number");
         var url = '@Url.Action("FilterByInvoiceNumberReport", "Home")' +
-            '?id=' + id;
+            '?id=' + id + reportParamQuery();
 
         // Redirect to the URL
         window.location.href = url;

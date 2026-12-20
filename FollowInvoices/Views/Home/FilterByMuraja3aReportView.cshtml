@@ -1,5 +1,6 @@
 <div class="report-title">@ViewBag.ViewName</div>
 <div class="form-container">
+    <partial name="_ReportParameters" />
     <div class="input-wrapper">
         <div class="input-wrapper">
             <label>التاريخ</label>
@@ -50,7 +51,7 @@
     function FilterByMuraja3aReport() {
         var date = getElementValue("date");
         var url = '@Url.Action("FilterByMuraja3aReport", "Home")' +
-            '?date=' + encodeURIComponent(date);
+            '?date=' + encodeURIComponent(date) + reportParamQuery();
 
         // Redirect to the URL
         window.location.href = url;

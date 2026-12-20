@@ -1,5 +1,6 @@
 <div class="report-title">@ViewBag.ViewName</div>
 <div class="form-container">
+    <partial name="_ReportParameters" />
     <div class="input-wrapper">
         <label>رقم الايزو</label>
         <input type="text" id="id" class="iso-field" dir="ltr" required>
@@ -26,7 +27,7 @@
     function FilterBySapTempCodeReport() {
         var id = document.getElementById("id").value;
         var url = '@Url.Action("FilterBySapTempCodeReport", "Home")' +
-            '?id=' + encodeURIComponent(id);
+            '?id=' + encodeURIComponent(id) + reportParamQuery();
 
         // Redirect to the URL
         window.location.href = url;

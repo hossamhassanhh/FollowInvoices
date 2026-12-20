@@ -1,13 +1,6 @@
 <div class="report-title">@ViewBag.ViewName</div>
 <div class="form-container">
-    <div class="input-wrapper">
-        <label for="area">الموقع</label>
-        <select id="area" required>
-            <option value="" selected></option>
-            <option value="الرئيسي">الرئيسي</option>
-            <option value="المعدية">المعدية</option>
-        </select>
-    </div>
+    <partial name="_ReportParameters" />
     <div class="button-container">        
         <button class="custom-btn" onclick="FilterByAreaReport()">تنفيذ</button>
         <button class="custom-btn" onclick="GoToQueryMainPage()">الرجوع إلي قائمة التقارير</button>
@@ -45,10 +38,7 @@
         window.location.href = url;
     }
     function FilterByAreaReport() {
-        var id = (getElementValue("area") || '').trim();
-        if (!id) { alert('يرجى اختيار الموقع'); return; }
-        var url = '@Url.Action("FilterByAreaReport", "Home")' +
-            '?id=' + encodeURIComponent(id);
+        var url = '@Url.Action("FilterByAreaReport", "Home")' + reportParamQuery('?');
 
         // Redirect to the URL
         window.location.href = url;

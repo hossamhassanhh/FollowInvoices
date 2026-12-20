@@ -1,5 +1,6 @@
 <div class="report-title">@ViewBag.ViewName</div>
 <div class="form-container">
+    <partial name="_ReportParameters" />
     <div class="input-wrapper">       
         <div class="input-wrapper">
             <label>التاريخ</label>
@@ -81,7 +82,7 @@
         console.log(date);
 
         var url = '@Url.Action("FilterBy7sabatReport", "Home")' +
-            '?date=' + encodeURIComponent(date);
+            '?date=' + encodeURIComponent(date) + reportParamQuery();
 
         // Redirect to the URL
         window.location.href = url;

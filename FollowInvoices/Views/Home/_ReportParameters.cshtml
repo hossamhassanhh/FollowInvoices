@@ -1,0 +1,48 @@
+@{
+    var reportAreaOptions = (ViewBag.AreaOptions as List<string>) ?? new List<string> { "الرئيسي", "المعدية" };
+    var reportAreaLocked = ViewBag.AreaLocked == true;
+    var reportAreaValue = (ViewBag.DefaultArea as string) ?? "الرئيسي";
+    var reportYears = (ViewBag.ReportYears as List<string>) ?? new List<string>();
+}
+@* Shared report parameters: Location follows the user's invoice entry
+   location (locked for Alexandria users), Year filters on the ISO date. *@
+<div class="input-wrapper report-location-field">
+    <label for="report-location">الموقع</label>
+    @if (reportAreaLocked)
+    {
+        <input type="text" id="report-location" value="@reportAreaValue" disabled />
+        <input type="hidden" id="report-location-value" value="@reportAreaValue" />
+    }
+    else
+    {
+        <select id="report-location">
+            <option value="" selected>الكل</option>
+            @foreach (var areaOption in reportAreaOptions)
+            {
+                <option value="@areaOption">@areaOption</option>
+            }
+        </select>
+    }
+</div>
+<div class="input-wrapper report-year-field">
+    <label for="report-year">السنة</label>
+    <input type="text" id="report-year" list="report-year-list" placeholder="كل السنوات" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+    <datalist id="report-year-list">
+        @foreach (var reportYear in reportYears)
+        {
+            <option value="@reportYear"></option>
+        }
+    </datalist>
+</div>
+<script>
+    // Returns "&location=..&year=.." for the report URL (empty when unset).
+    // Pass '?' as the prefix when the URL has no other query parameters.
+    window.reportParamQuery = function (prefix) {
+        var locationField = document.getElementById('report-location-value') || document.getElementById('report-location');
+        var yearField = document.getElementById('report-year');
+        var parts = [];
+        if (locationField && (locationField.value || '').trim()) parts.push('location=' + encodeURIComponent(locationField.value.trim()));
+        if (yearField && (yearField.value || '').trim()) parts.push('year=' + encodeURIComponent(yearField.value.trim()));
+        return parts.length ? (prefix || '&') + parts.join('&') : '';
+    };
+</script>
