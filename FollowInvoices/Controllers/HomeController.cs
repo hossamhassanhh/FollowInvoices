@@ -254,6 +254,59 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
             }
         }
 
+        // One-time rename of legacy exchange numbers to the new
+        // "<number>/<ca|ax>/<yy>" convention. All invoices of one exchange
+        // request keep sharing one number: the location is the request's
+        // majority area and the year comes from its earliest date.
+        private static void EnsureExchangeNumberFormat(SqlConnection connection)
+        {
+            const string query = @"
+IF NOT EXISTS (
+    SELECT 1 FROM sys.extended_properties
+    WHERE major_id = OBJECT_ID('dbo.InvoiceDetails') AND name = N'ExchangeNumberNamingConvention')
+BEGIN
+    BEGIN TRANSACTION;
+    BEGIN TRY
+        ;WITH ExchangeInfo AS (
+            SELECT LTRIM(RTRIM(ExchangeNumber)) AS ExchangeNumber,
+                   CASE WHEN SUM(CASE WHEN LTRIM(RTRIM(ISNULL(Area, N''))) = N'المعدية' THEN 1 ELSE 0 END) * 2 > COUNT(*)
+                        THEN 'ax' ELSE 'ca' END AS AreaCode,
+                   RIGHT('0' + CAST(YEAR(COALESCE(
+                       MIN(CASE WHEN IsoDate >= '2000-01-01' THEN IsoDate END),
+                       MIN(CASE WHEN InvoiceReceiptDate >= '2000-01-01' THEN InvoiceReceiptDate END),
+                       MIN(CASE WHEN FinalizeExchangeDate >= '2000-01-01' THEN FinalizeExchangeDate END),
+                       GETDATE())) % 100 AS varchar(2)), 2) AS YearPart
+            FROM dbo.InvoiceDetails
+            WHERE ExchangeNumber IS NOT NULL
+              AND LTRIM(RTRIM(ExchangeNumber)) <> ''
+              AND LTRIM(RTRIM(ExchangeNumber)) NOT LIKE '%/%'
+              AND TRY_CAST(LTRIM(RTRIM(ExchangeNumber)) AS bigint) IS NOT NULL
+            GROUP BY LTRIM(RTRIM(ExchangeNumber))
+        )
+        UPDATE d
+        SET ExchangeNumber = i.ExchangeNumber + '/' + i.AreaCode + '/' + i.YearPart
+        FROM dbo.InvoiceDetails d
+        JOIN ExchangeInfo i ON i.ExchangeNumber = LTRIM(RTRIM(d.ExchangeNumber))
+        WHERE d.ExchangeNumber IS NOT NULL
+          AND LTRIM(RTRIM(d.ExchangeNumber)) NOT LIKE '%/%';
+
+        EXEC sys.sp_addextendedproperty @name = N'ExchangeNumberNamingConvention', @value = N'1',
+            @level0type = N'SCHEMA', @level0name = N'dbo',
+            @level1type = N'TABLE', @level1name = N'InvoiceDetails';
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END";
+            using (SqlCommand command = new SqlCommand(query, connection))
+            {
+                command.ExecuteNonQuery();
+            }
+        }
+
         // ------------------------------------------------------------------
         // ISO number format: "<number>/<ca|ax>/<yy>"  e.g. 1/ca/26, 1/ax/26
         //   ca = الرئيسي (Cairo)   ax = المعدية   yy = current 2-digit year
@@ -1041,6 +1094,7 @@ ORDER BY
             {
                 connection.Open();
                 EnsureCairoExchangeColumns(connection);
+                EnsureExchangeNumberFormat(connection);
                 ViewBag.NextExchangeNumber = GetNextExchangeNumber(connection, area);
             }
             return View();
@@ -1056,6 +1110,7 @@ ORDER BY
                 {
                     connection.Open();
                     EnsureCairoExchangeColumns(connection);
+                    EnsureExchangeNumberFormat(connection);
                     bool isAlex = CheckPermittedArea() == "alex";
                     string exchangeNumberArea = isAlex ? "المعدية" : "الرئيسي";
                     if (string.IsNullOrWhiteSpace(exchangeNumber))
@@ -3303,6 +3358,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                 {
                     connection.Open();
                     EnsureCairoExchangeColumns(connection);
+                    EnsureExchangeNumberFormat(connection);
                     var invoiceData = new Invoicedata();
                     string query = "SELECT EmployeeName, ExchangeCurrency, BackToRequester, ToRequesterDate, Area, InvoiceEntree, ExchangeCase, ExchangeNumber, CairoEmployeeName, CairoReceiptDate FROM InvoiceDetails WHERE LTRIM(RTRIM(VendorName)) = @VendorName and LTRIM(RTRIM(InvoiceNumber)) = @InvoiceNumber";
                     
