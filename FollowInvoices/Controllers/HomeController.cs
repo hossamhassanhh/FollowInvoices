@@ -1,4 +1,4 @@
-﻿using ClosedXML.Excel;
+using ClosedXML.Excel;
 using Microsoft.Extensions.Options;
 using FollowInvoices.Models;
 using FollowInvoices.Utilities;
@@ -2498,7 +2498,7 @@ ORDER BY
             return View();
         }
         [HttpGet]
-        public IActionResult FilterByInvoiceDateReport(string id)
+        public IActionResult FilterByInvoiceDateReport(string id, string location = null, string year = null)
         {
             ViewBag.ViewName = "استعلام بتاريخ الفاتورة";
             ViewBag.FilterDate = id;
@@ -2559,7 +2559,7 @@ ORDER BY
             }            
         }
         [HttpGet]
-        public IActionResult FilterByInvoiceAgeReport(int days, string deliveryStatus)
+        public IActionResult FilterByInvoiceAgeReport(int days, string deliveryStatus, string location = null, string year = null)
         {
             ViewBag.ViewName = "استعلام بالفواتير حسب عمر الفاتورة";
             ViewBag.AlwaysShowColumns = "تسليم القيود|تاريخ تسليم القيد";
