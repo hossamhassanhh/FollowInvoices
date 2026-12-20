@@ -2280,10 +2280,18 @@ h2:not(#site-header-inner h2)::after {
 /* Invoice rows: input + actions start at the right edge, aligned with labels */
 .invoice-actions {
     justify-content: flex-start;
+    flex-wrap: nowrap;
+}
+
+@media (max-width: 768px) {
+    .invoice-actions {
+        flex-wrap: wrap;
+    }
 }
 
 .invoice-actions .dropdown {
-    flex: 0 0 360px;
+    flex: 1 1 360px;
+    min-width: 0;
     max-width: 100%;
 }
 
@@ -2479,7 +2487,25 @@ h2:not(#site-header-inner h2)::after {
 
 /* Code fields (ISO / invoice numbers) share one consistent width everywhere */
 #iso-number,
-#invoice-number {
+#invoice-number,
+#iso-number.input,
+#invoice-number.input {
     width: 320px !important;
     max-width: 100%;
+    box-sizing: border-box;
+}
+
+/* Delete page: both code fields align to the same width/edge.
+   The dynamically replaced invoice control keeps the same size. */
+.form-container:has(#iso-number) .input-wrapper input.input,
+.form-container:has(#iso-number) .input-wrapper select {
+    width: 320px !important;
+    max-width: 100%;
+    box-sizing: border-box;
+    margin-inline-start: auto;
+}
+
+/* Select2 boxes must match the height of the other form inputs (the vendor CSS forces 28px) */
+.select2-container .select2-selection--single {
+    height: 46px !important;
 }
