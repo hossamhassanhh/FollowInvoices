@@ -60,7 +60,7 @@
                         // Add a placeholder option
                         const placeholderOption = document.createElement('option');
                         placeholderOption.value = '';
-                        placeholderOption.textContent = 'Select an invoice';
+                        placeholderOption.textContent = 'اختر فاتورة';
                         placeholderOption.disabled = true;
                         placeholderOption.selected = true;
                         invoiceDropdown.appendChild(placeholderOption);
@@ -103,11 +103,11 @@
                     invoiceInput.parentNode.replaceChild(invoiceDropdown, invoiceInput);
                 },
                 error: function (xhr, status, error) {
-                    alert('Error fetching invoice numbers. Please try again.');
+                    alert('تعذر جلب أرقام الفواتير. يرجى المحاولة مرة أخرى.');
                 }
             });
         } else {
-            alert('Please enter a valid ISO number.');
+            alert('يرجى إدخال رقم ايزو صالح.');
         }
     }
 

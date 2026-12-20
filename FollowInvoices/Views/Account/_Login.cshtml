@@ -23,7 +23,7 @@
             var password = $('#password').val();
 
             if (!username || !password) {
-                alert("Please enter both username and password.");
+                alert("يرجى إدخال اسم المستخدم والرقم السري.");
                 return;
             }
 
@@ -39,7 +39,7 @@
                     }
                 },
                 error: function () {
-                    alert("An error occurred while processing your request. Please try again.");
+                    alert("حدث خطأ أثناء تنفيذ الطلب. يرجى المحاولة مرة أخرى.");
                 }
             });
         });

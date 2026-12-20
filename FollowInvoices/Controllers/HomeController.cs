@@ -187,7 +187,9 @@ namespace FollowInvoices.Controllers
         }
 
         // Turns an exception into a short Arabic reason the user can act on,
-        // instead of a generic "something went wrong" message.
+        // instead of a generic "something went wrong" message. Known causes
+        // are fully Arabic; for unknown ones the technical detail is kept
+        // after an explicit "التفاصيل التقنية" label.
         private static string DescribeError(Exception ex)
         {
             if (ex is SqlException sql)
@@ -217,10 +219,48 @@ namespace FollowInvoices.Controllers
                         return "تعذر الاتصال بخادم قاعدة البيانات.";
                     case 229:
                         return "ليس لديك صلاحية على قاعدة البيانات.";
+                    case 18456:
+                        return "فشل تسجيل الدخول إلى قاعدة البيانات.";
+                    case 1205:
+                        return "تم إلغاء العملية بسبب تعارض مع عملية أخرى. يرجى إعادة المحاولة.";
+                    case 1105: // database full
+                    case 5042: // log full
+                        return "مساحة قاعدة البيانات ممتلئة، تعذر حفظ البيانات.";
                 }
-                return "خطأ في قاعدة البيانات (" + sql.Number + "): " + sql.Message;
+                return "حدث خطأ أثناء تنفيذ العملية على قاعدة البيانات (رقم الخطأ " + sql.Number + "). " +
+                       "يرجى المحاولة مرة أخرى أو التواصل مع مسؤول النظام. التفاصيل التقنية: " + sql.Message;
             }
-            return ex.Message;
+            if (ex is FormatException)
+            {
+                return "صيغة أحد القيم غير صحيحة.";
+            }
+            if (ex is OverflowException)
+            {
+                return "قيمة رقمية خارج النطاق المسموح به.";
+            }
+            if (ex is ArgumentNullException)
+            {
+                return "بيانات ناقصة: أحد الحقول المطلوبة فارغ.";
+            }
+            if (ex is ArgumentException)
+            {
+                return "قيمة غير صالحة في أحد الحقول.";
+            }
+            if (ex is InvalidOperationException)
+            {
+                return "تعذر تنفيذ العملية في الحالة الحالية. يرجى المحاولة مرة أخرى. " +
+                       "التفاصيل التقنية: " + ex.Message;
+            }
+            if (ex is TimeoutException)
+            {
+                return "انتهت مهلة الاتصال. يرجى المحاولة مرة أخرى.";
+            }
+            if (ex is NullReferenceException)
+            {
+                return "بيانات ناقصة: تعذر العثور على أحد العناصر المطلوبة.";
+            }
+            return "حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى أو التواصل مع مسؤول النظام. " +
+                   "التفاصيل التقنية: " + ex.Message;
         }
 
         // Exchange numbers follow the same convention as ISO numbers
@@ -1669,8 +1709,7 @@ ORDER BY
                     }
                     catch (Exception ex)
                     {
-                        ViewBag.ErrorMessage = ex.Message;
-                        ViewBag.ErrorMessage = "يرجي التأكد من ادخال كل البيانات بطريقة صحيحة";
+                        ViewBag.ErrorMessage = "تعذر حفظ بيانات الموظف: " + DescribeError(ex);
                         return View("Failed");
                     }
                 }
@@ -2755,7 +2794,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
             }
             catch (Exception ex)
             {
-                ViewBag.ErrorMessage = ex.Message;
+                ViewBag.ErrorMessage = "تعذر تنفيذ الاستعلام: " + DescribeError(ex);
                 return View("Failed");
             }
         }
@@ -3263,7 +3302,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
             }
             catch (Exception ex)
             {
-                return StatusCode(500, "Error fetching data: " + ex.Message);
+                return StatusCode(500, "تعذر جلب البيانات: " + DescribeError(ex));
             }            
         }        
         [HttpGet]
@@ -3353,7 +3392,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
             catch (Exception ex)
             {
                 // Log or handle the exception as necessary
-                return StatusCode(500, "Error fetching data: " + ex.Message);
+                return StatusCode(500, "تعذر جلب البيانات: " + DescribeError(ex));
             }            
 
         }
@@ -3363,7 +3402,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
             string trimmedIsoNumber = (isoNumber ?? string.Empty).Trim();
             if (!TryParseIsoBaseNumber(trimmedIsoNumber, out _))
             {
-                return Json(new { success = false, message = "Invalid ISO number." });
+                return Json(new { success = false, message = "رقم الايزو غير صالح." });
             }
 
             try
@@ -3395,18 +3434,18 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                         }
                     }
                 }
-                return Json(new { success = false, message = "Vendor not found for this ISO number." });
+                return Json(new { success = false, message = "لم يتم العثور على مورد لهذا الايزو." });
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = "An error occurred while fetching vendor data.", error = ex.Message });
+                return Json(new { success = false, message = "تعذر جلب بيانات المورد.", error = ex.Message });
             }
         }
         [HttpGet]
         public IActionResult GetInvoiceNumbersByVendor(string VendorName)
         {
             if (string.IsNullOrEmpty(VendorName))
-                return BadRequest("Vendor name is required");
+                return BadRequest("اسم المورد مطلوب");
 
             
             string sqlQuery = @"SELECT DISTINCT LTRIM(RTRIM(InvoiceNumber)) AS InvoiceNumber
@@ -3442,7 +3481,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                     catch (SqlException ex)
                     {
                         // Log or handle the exception as necessary
-                        return StatusCode(500, "Error fetching data: " + ex.Message);
+                        return StatusCode(500, "تعذر جلب البيانات: " + DescribeError(ex));
                     }
                 }
             }
@@ -3455,7 +3494,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
             ViewBag.Flag = "Proccessing function GetInvoiceData...";
             if (string.IsNullOrWhiteSpace(invoiceNumber))
             {
-                return Json(new { success = false, message = "Invoice number is required." });
+                return Json(new { success = false, message = "رقم الفاتورة مطلوب." });
             }
 
             string trimmedIsoNumber = (isoNumber ?? string.Empty).Trim();
@@ -3516,7 +3555,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                             }
                             else
                             {
-                                return Json(new { success = false, message = "Invoice not found." });
+                                return Json(new { success = false, message = "لم يتم العثور على الفاتورة." });
                             }
                         }
                     }
@@ -3524,7 +3563,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = "An error occurred while fetching invoice data.", error = ex.Message });
+                return Json(new { success = false, message = "تعذر جلب بيانات الفاتورة.", error = ex.Message });
             }
         }
         [HttpGet]
@@ -3532,7 +3571,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
         {
             if (string.IsNullOrWhiteSpace(invoiceNumber))
             {
-                return Json(new { success = false, message = "Invoice number is required." });
+                return Json(new { success = false, message = "رقم الفاتورة مطلوب." });
             }
             var invoiceNumbers = invoiceNumber.Split(',')
                 .Select(n => n.Trim())
@@ -3540,7 +3579,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                 .ToList();
             if (invoiceNumbers.Count == 0)
             {
-                return Json(new { success = false, message = "Invoice number is required." });
+                return Json(new { success = false, message = "رقم الفاتورة مطلوب." });
             }
             string _invoiceNumber = invoiceNumbers[0];
             string _vendorName = (vendorName ?? string.Empty).Trim();
@@ -3637,7 +3676,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = "An error occurred while fetching invoice data.", error = ex.Message });
+                return Json(new { success = false, message = "تعذر جلب بيانات الفاتورة.", error = ex.Message });
             }
         }
         [HttpGet]
@@ -3645,7 +3684,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
         {
             if (string.IsNullOrWhiteSpace(invoiceNumber))
             {
-                return Json(new { success = false, message = "Invoice number is required." });
+                return Json(new { success = false, message = "رقم الفاتورة مطلوب." });
             }
             var invoiceNumbers = invoiceNumber.Split(',')
                 .Select(n => n.Trim())
@@ -3653,7 +3692,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                 .ToList();
             if (invoiceNumbers.Count == 0)
             {
-                return Json(new { success = false, message = "Invoice number is required." });
+                return Json(new { success = false, message = "رقم الفاتورة مطلوب." });
             }
             string _invoiceNumber = invoiceNumbers[0];
             string _vendorName = (vendorName ?? string.Empty).Trim();
@@ -3740,7 +3779,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = "An error occurred while fetching invoice data.", error = ex.Message });
+                return Json(new { success = false, message = "تعذر جلب بيانات الفاتورة.", error = ex.Message });
             }
         }
         [HttpGet]
@@ -3748,7 +3787,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
         {
             if (string.IsNullOrEmpty(invoiceNumber))
             {
-                return Json(new { success = false, message = "Invoice number is required." });
+                return Json(new { success = false, message = "رقم الفاتورة مطلوب." });
             }
 
             try
@@ -3803,7 +3842,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                             }
                             else
                             {
-                                return Json(new { success = false, message = "Invoice not found." });
+                                return Json(new { success = false, message = "لم يتم العثور على الفاتورة." });
                             }
                         }
                     }
@@ -3811,7 +3850,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = "An error occurred while fetching invoice data.", error = ex.Message });
+                return Json(new { success = false, message = "تعذر جلب بيانات الفاتورة.", error = ex.Message });
             }
         }
         [HttpGet]
@@ -3819,14 +3858,14 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
         {
             if (string.IsNullOrWhiteSpace(invoiceNumber))
             {
-                return Json(new { success = false, message = "Invoice number is required." });
+                return Json(new { success = false, message = "رقم الفاتورة مطلوب." });
             }
             string _invoiceNumber = invoiceNumber.Split(',')
                 .Select(n => n.Trim())
                 .FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? string.Empty;
             if (string.IsNullOrWhiteSpace(_invoiceNumber))
             {
-                return Json(new { success = false, message = "Invoice number is required." });
+                return Json(new { success = false, message = "رقم الفاتورة مطلوب." });
             }
 
             try
@@ -3866,7 +3905,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = "An error occurred while fetching invoice data.", error = ex.Message });
+                return Json(new { success = false, message = "تعذر جلب بيانات الفاتورة.", error = ex.Message });
             }
         }
     }
