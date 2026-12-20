@@ -255,9 +255,9 @@ IF COL_LENGTH('dbo.InvoiceDetails','CairoReceiptDate') IS NULL
         }
 
         // One-time rename of legacy exchange numbers to the new
-        // "<number>/<ca|ax>/<yy>" convention. All invoices of one exchange
-        // request keep sharing one number: the location is the request's
-        // majority area and the year comes from its earliest date.
+        // "<number>/<ca|ax>/<yy>" convention. The location is each invoice's
+        // own entry location and the year comes from the exchange request's
+        // earliest date.
         private static void EnsureExchangeNumberFormat(SqlConnection connection)
         {
             const string query = @"
@@ -269,8 +269,6 @@ BEGIN
     BEGIN TRY
         ;WITH ExchangeInfo AS (
             SELECT LTRIM(RTRIM(ExchangeNumber)) AS ExchangeNumber,
-                   CASE WHEN SUM(CASE WHEN LTRIM(RTRIM(ISNULL(Area, N''))) = N'المعدية' THEN 1 ELSE 0 END) * 2 > COUNT(*)
-                        THEN 'ax' ELSE 'ca' END AS AreaCode,
                    RIGHT('0' + CAST(YEAR(COALESCE(
                        MIN(CASE WHEN IsoDate >= '2000-01-01' THEN IsoDate END),
                        MIN(CASE WHEN InvoiceReceiptDate >= '2000-01-01' THEN InvoiceReceiptDate END),
@@ -284,7 +282,9 @@ BEGIN
             GROUP BY LTRIM(RTRIM(ExchangeNumber))
         )
         UPDATE d
-        SET ExchangeNumber = i.ExchangeNumber + '/' + i.AreaCode + '/' + i.YearPart
+        SET ExchangeNumber = i.ExchangeNumber + '/' +
+            CASE WHEN LTRIM(RTRIM(ISNULL(d.Area, N''))) = N'المعدية' THEN 'ax' ELSE 'ca' END + '/' +
+            i.YearPart
         FROM dbo.InvoiceDetails d
         JOIN ExchangeInfo i ON i.ExchangeNumber = LTRIM(RTRIM(d.ExchangeNumber))
         WHERE d.ExchangeNumber IS NOT NULL
@@ -1112,9 +1112,28 @@ ORDER BY
                     EnsureCairoExchangeColumns(connection);
                     EnsureExchangeNumberFormat(connection);
                     bool isAlex = CheckPermittedArea() == "alex";
-                    string exchangeNumberArea = isAlex ? "المعدية" : "الرئيسي";
                     if (string.IsNullOrWhiteSpace(exchangeNumber))
                     {
+                        // The exchange number follows the invoice's entry location.
+                        string exchangeNumberArea = isAlex ? "المعدية" : "الرئيسي";
+                        string firstInvoice = (invoiceNumbers ?? string.Empty)
+                            .Split(',')
+                            .Select(n => n.Trim())
+                            .FirstOrDefault(n => n.Length > 0);
+                        if (!string.IsNullOrEmpty(firstInvoice))
+                        {
+                            using (SqlCommand areaCommand = new SqlCommand(
+                                "SELECT TOP 1 Area FROM InvoiceDetails WHERE LTRIM(RTRIM(VendorName)) = @VendorName AND LTRIM(RTRIM(InvoiceNumber)) = @InvoiceNumber", connection))
+                            {
+                                areaCommand.Parameters.AddWithValue("@VendorName", (vendorName ?? string.Empty).Trim());
+                                areaCommand.Parameters.AddWithValue("@InvoiceNumber", firstInvoice);
+                                string invoiceArea = NormalizeArea(areaCommand.ExecuteScalar()?.ToString());
+                                if (invoiceArea == "الرئيسي" || invoiceArea == "المعدية")
+                                {
+                                    exchangeNumberArea = invoiceArea;
+                                }
+                            }
+                        }
                         exchangeNumber = GetNextExchangeNumber(connection, exchangeNumberArea);
                     }
                     ViewBag.NextExchangeNumber = exchangeNumber;
@@ -3396,9 +3415,12 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                     }
                     if (string.IsNullOrWhiteSpace(invoiceData.exchangeNumber))
                     {
-                        string numberArea = invoiceData.area == "المعدية"
-                            ? "المعدية"
-                            : (CheckPermittedArea() == "alex" ? "المعدية" : "الرئيسي");
+                        // The exchange number follows the invoice's entry location.
+                        string numberArea = NormalizeArea(invoiceData.area);
+                        if (numberArea != "الرئيسي" && numberArea != "المعدية")
+                        {
+                            numberArea = (CheckPermittedArea() == "alex") ? "المعدية" : "الرئيسي";
+                        }
                         invoiceData.exchangeNumber = GetNextExchangeNumber(connection, numberArea);
                     }
                     invoiceData.invoiceExchangeValue = 0;
