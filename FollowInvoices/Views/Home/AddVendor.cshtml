@@ -380,6 +380,14 @@
             background-color: #ffe6e6;
         }
 
+        .move-btn svg {
+            color: #1d4ed8;
+        }
+
+        .move-btn:hover {
+            background-color: #e3edff;
+        }
+
         .no-vendors {
             text-align: center;
             margin-top: 40px;
@@ -669,6 +677,10 @@
                     <div class="vendor-id">@vendor.Id</div>
                     <div class="vendor-name">@vendor.VendorName</div>
                     <div class="vendor-actions">
+                        @if (ViewBag.IsSuperAdmin == true)
+                        {
+                            <button class="action-btn move-btn" title="نقل الفواتير إلى مورد آخر" onclick="event.stopPropagation(); openMoveDialog('@vendor.Id')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13" /><path d="M14 5l3 3-3 3" /><path d="M20 16H7" /><path d="M10 13l-3 3 3 3" /></svg></button>
+                        }
                         <button class="action-btn edit-btn" title="تعديل" onclick="event.stopPropagation(); openEditDialog('@vendor.Id', '@vendor.VendorName')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z" /></svg></button>
                         <button class="action-btn delete-btn" title="حذف" onclick="event.stopPropagation(); openDeleteDialog('@vendor.Id', '@vendor.VendorName')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16" /><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13" /><path d="M10 11v6M14 11v6" /></svg></button>
                     </div>
@@ -724,6 +736,34 @@
             </div>
         </div>
     </div>
+
+    @if (ViewBag.IsSuperAdmin == true)
+    {
+        <!-- Move Vendor Invoices Dialog (super admin only) -->
+        <div id="moveVendorDialog" class="dialog-overlay" style="display: none;">
+            <div class="dialog-content">
+                <div class="dialog-header">
+                    <h3>نقل فواتير المورد</h3>
+                    <span class="dialog-close" onclick="closeMoveDialog()">&times;</span>
+                </div>
+                <div class="dialog-body">
+                    <input type="hidden" id="move-vendor-id">
+                    <div class="input-wrapper">
+                        <label>المورد المصدر</label>
+                        <input type="text" id="move-vendor-name" class="form-input" disabled>
+                    </div>
+                    <div class="input-wrapper">
+                        <label>نقل كل فواتيره إلى المورد</label>
+                        <select id="move-target-vendor-id" class="form-input"></select>
+                    </div>
+                </div>
+                <div class="dialog-footer">
+                    <button class="custom-btn btn-primary" onclick="moveVendorInvoices()">نقل الفواتير</button>
+                    <button class="custom-btn btn-secondary" onclick="closeMoveDialog()">إلغاء</button>
+                </div>
+            </div>
+        </div>
+    }
 
     <!-- Footer -->
     <div class="footer">
@@ -1088,6 +1128,75 @@
             });
         }
 
+        // Move Vendor Invoices Functions (super admin only)
+        function openMoveDialog(vendorId) {
+            var vendor = allVendors.find(function (v) { return String(v.id) === String(vendorId); });
+            document.getElementById('move-vendor-id').value = vendorId;
+            document.getElementById('move-vendor-name').value = vendor ? vendor.vendorName : '';
+
+            var select = document.getElementById('move-target-vendor-id');
+            select.innerHTML = '';
+            var placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.textContent = 'اختر المورد الهدف...';
+            placeholder.disabled = true;
+            placeholder.selected = true;
+            select.appendChild(placeholder);
+            allVendors.forEach(function (v) {
+                if (String(v.id) === String(vendorId)) return;
+                var option = document.createElement('option');
+                option.value = v.id;
+                option.textContent = v.vendorName;
+                select.appendChild(option);
+            });
+
+            document.getElementById('moveVendorDialog').style.display = 'flex';
+        }
+
+        function closeMoveDialog() {
+            var dialog = document.getElementById('moveVendorDialog');
+            if (!dialog) return;
+            dialog.style.display = 'none';
+            document.getElementById('move-vendor-id').value = '';
+            document.getElementById('move-vendor-name').value = '';
+            document.getElementById('move-target-vendor-id').innerHTML = '';
+        }
+
+        function moveVendorInvoices() {
+            var vendorId = document.getElementById('move-vendor-id').value;
+            var targetVendorId = document.getElementById('move-target-vendor-id').value;
+            if (!targetVendorId) {
+                alert('يرجى اختيار المورد الهدف');
+                return;
+            }
+
+            var moveBtn = document.querySelector('#moveVendorDialog .btn-primary');
+            var originalText = moveBtn.innerHTML;
+            moveBtn.innerHTML = 'جاري النقل...';
+            moveBtn.disabled = true;
+
+            $.ajax({
+                url: '@Url.Action("MoveVendorInvoices", "Home")',
+                type: 'POST',
+                data: { id: vendorId, targetVendorId: targetVendorId },
+                success: function (response) {
+                    if (response.success) {
+                        closeMoveDialog();
+                        alert(response.message);
+                    } else {
+                        alert('تعذر نقل الفواتير: ' + response.message);
+                    }
+                },
+                error: function (xhr, status, error) {
+                    alert('حدث خطأ في الاتصال: ' + error);
+                },
+                complete: function () {
+                    moveBtn.innerHTML = originalText;
+                    moveBtn.disabled = false;
+                }
+            });
+        }
+
         // Event listeners
         document.addEventListener('DOMContentLoaded', function() {
             document.querySelectorAll('.vendor-card').forEach(function(card) {
@@ -1105,6 +1214,8 @@
                             closeEditDialog();
                         } else if (this.id === 'deleteVendorDialog') {
                             closeDeleteDialog();
+                        } else if (this.id === 'moveVendorDialog') {
+                            closeMoveDialog();
                         }
                     }
                 });
@@ -1114,6 +1225,7 @@
                 if (e.key === 'Escape') {
                     closeEditDialog();
                     closeDeleteDialog();
+                    closeMoveDialog();
                 }
             });
         });

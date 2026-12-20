@@ -1,4 +1,4 @@
-using ClosedXML.Excel;
+﻿using ClosedXML.Excel;
 using Microsoft.Extensions.Options;
 using FollowInvoices.Models;
 using FollowInvoices.Utilities;
@@ -114,6 +114,13 @@ namespace FollowInvoices.Controllers
         }
 
         public bool IsAdmin()
+        {
+            return CheckPermission().Contains("Admin");
+        }
+
+        // The highest role in the app is Admin; it acts as the super admin
+        // for sensitive operations such as moving vendor invoices.
+        public bool IsSuperAdmin()
         {
             return CheckPermission().Contains("Admin");
         }
@@ -543,6 +550,7 @@ END";
                 }
             }
 
+            ViewBag.IsSuperAdmin = IsSuperAdmin();
             return View(vendors);
         }
         public class Vendor
@@ -724,6 +732,75 @@ END";
                 return Json(new { success = false, message = "حدث خطأ أثناء الحذف: " + ex.Message });
             }
         }
+        // Reassigns every invoice of one vendor to another vendor.
+        // Restricted to the super admin role.
+        [HttpPost]
+        public JsonResult MoveVendorInvoices(int id, int targetVendorId)
+        {
+            try
+            {
+                if (!IsSuperAdmin())
+                {
+                    return Json(new { success = false, message = "ليس لديك صلاحية لنقل فواتير الموردين" });
+                }
+                if (id <= 0 || targetVendorId <= 0 || id == targetVendorId)
+                {
+                    return Json(new { success = false, message = "يرجى اختيار مورد مصدر ومورد هدف مختلفين" });
+                }
+
+                using (SqlConnection connection = new SqlConnection(_connectionString))
+                {
+                    connection.Open();
+                    string sourceName = null;
+                    string targetName = null;
+                    using (SqlCommand command = new SqlCommand("SELECT Id, VendorName FROM Vendors WHERE Id = @SourceId OR Id = @TargetId", connection))
+                    {
+                        command.Parameters.AddWithValue("@SourceId", id);
+                        command.Parameters.AddWithValue("@TargetId", targetVendorId);
+                        using (SqlDataReader reader = command.ExecuteReader())
+                        {
+                            while (reader.Read())
+                            {
+                                if (reader.GetInt32(0) == id)
+                                {
+                                    sourceName = reader.GetString(1);
+                                }
+                                else
+                                {
+                                    targetName = reader.GetString(1);
+                                }
+                            }
+                        }
+                    }
+                    if (string.IsNullOrWhiteSpace(sourceName) || string.IsNullOrWhiteSpace(targetName))
+                    {
+                        return Json(new { success = false, message = "لم يتم العثور على المورد المحدد" });
+                    }
+
+                    int movedInvoices;
+                    using (SqlCommand command = new SqlCommand(
+                        "UPDATE InvoiceDetails SET VendorName = @TargetName WHERE LTRIM(RTRIM(VendorName)) = @SourceName", connection))
+                    {
+                        command.Parameters.AddWithValue("@TargetName", targetName.Trim());
+                        command.Parameters.AddWithValue("@SourceName", sourceName.Trim());
+                        movedInvoices = command.ExecuteNonQuery();
+                    }
+
+                    return Json(new
+                    {
+                        success = true,
+                        movedInvoices = movedInvoices,
+                        message = $"تم نقل {movedInvoices} فاتورة من المورد \"{sourceName.Trim()}\" إلى المورد \"{targetName.Trim()}\"."
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error moving invoices from vendor {VendorId} to {TargetVendorId}", id, targetVendorId);
+                return Json(new { success = false, message = "تعذر نقل الفواتير: " + DescribeError(ex) });
+            }
+        }
+
         public IActionResult Create()
         {
             ViewBag.ViewName = "Create";
