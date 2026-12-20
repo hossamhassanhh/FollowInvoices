@@ -70,6 +70,10 @@ namespace FollowInvoices.Controllers
                     if (reader.Read())
                     {
                         string permission = reader["Permission"]?.ToString();
+                        if (permission.Trim() == "SuperAdmin")
+                        {
+                            return "SuperAdmin & Admin & Create & Change";
+                        }
                         if ( permission.Trim() == "Admin")
                         {
                             return "Admin & Create & Change";
@@ -106,6 +110,10 @@ namespace FollowInvoices.Controllers
                         {
                             return "alex";
                         }
+                        if (permittedArea.Trim() == "cairo")
+                        {
+                            return "cairo";
+                        }
                     }
                 }
             }
@@ -118,11 +126,12 @@ namespace FollowInvoices.Controllers
             return CheckPermission().Contains("Admin");
         }
 
-        // The highest role in the app is Admin; it acts as the super admin
-        // for sensitive operations such as moving vendor invoices.
+        // SuperAdmin is the only role allowed to perform the most sensitive
+        // operations (e.g. moving a vendor's invoices to another vendor).
+        // It also includes every Admin capability.
         public bool IsSuperAdmin()
         {
-            return CheckPermission().Contains("Admin");
+            return CheckPermission().Contains("SuperAdmin");
         }
 
         public bool CanEditArea(string locationArea)
@@ -141,10 +150,11 @@ namespace FollowInvoices.Controllers
                 return true;
             }
 
-            // alex users can edit only invoices whose location is المعدية.
-            if (permittedArea == "alex")
+            // Restricted users can edit only invoices of their own location.
+            string restrictedLocation = RestrictedLocation(permittedArea);
+            if (restrictedLocation != null)
             {
-                return normalizedLocation == "المعدية";
+                return normalizedLocation == restrictedLocation;
             }
 
             return normalizedLocation == permittedArea;
@@ -153,6 +163,22 @@ namespace FollowInvoices.Controllers
         private static string NormalizeArea(string area)
         {
             return (area ?? string.Empty).Trim();
+        }
+
+        // The single invoice-entry location a user is restricted to
+        // ("alex" -> المعدية, "cairo" -> الرئيسي), or null for both.
+        private static string RestrictedLocation(string permittedArea)
+        {
+            string area = NormalizeArea(permittedArea).ToLowerInvariant();
+            if (area == "alex")
+            {
+                return "المعدية";
+            }
+            if (area == "cairo")
+            {
+                return "الرئيسي";
+            }
+            return null;
         }
 
         private static object DbValue(string value)
@@ -518,10 +544,10 @@ END";
                 return;
             }
             string permittedArea = CheckPermittedArea();
-            ViewBag.AreaLocked = permittedArea == "alex";
-            ViewBag.DefaultArea = permittedArea == "alex" ? "المعدية" : "الرئيسي";
-            ViewBag.AreaOptions = permittedArea == "alex"
-                ? new List<string> { "المعدية" }
+            ViewBag.AreaLocked = RestrictedLocation(permittedArea) != null;
+            ViewBag.DefaultArea = RestrictedLocation(permittedArea) ?? "الرئيسي";
+            ViewBag.AreaOptions = RestrictedLocation(permittedArea) != null
+                ? new List<string> { RestrictedLocation(permittedArea) }
                 : new List<string> { "الرئيسي", "المعدية" };
             using (SqlConnection connection = new SqlConnection(_connectionString))
             {
@@ -811,16 +837,17 @@ END";
                 return View("Failed");
             }
             string permittedArea = CheckPermittedArea();
+            string restrictedLocation = RestrictedLocation(permittedArea);
             ViewBag.Employees = EmployeeDirectory.EmployeesForArea(permittedArea);
-            ViewBag.AreaOptions = permittedArea == "alex"
-                ? new List<string> { "المعدية" }
+            ViewBag.AreaOptions = restrictedLocation != null
+                ? new List<string> { restrictedLocation }
                 : new List<string> { "الرئيسي", "المعدية" };
             // The location (and therefore the ISO number) follows the user's
-            // area: Alexandria users work on المعدية, everyone else starts on
-            // الرئيسي and may switch.
-            string area = (permittedArea == "alex") ? "المعدية" : "الرئيسي";
+            // area: restricted users work on their own location, everyone
+            // else starts on الرئيسي and may switch.
+            string area = restrictedLocation ?? "الرئيسي";
             ViewBag.DefaultArea = area;
-            ViewBag.AreaLocked = permittedArea == "alex";
+            ViewBag.AreaLocked = restrictedLocation != null;
             DateTime currentDateOnly = DateTime.Now.Date;
             ViewBag.IsoDate = currentDateOnly.ToString("yyyy-MM-dd");
             
@@ -842,7 +869,7 @@ END";
             string normalized = NormalizeArea(area);
             if (normalized != "الرئيسي" && normalized != "المعدية")
             {
-                normalized = (CheckPermittedArea() == "alex") ? "المعدية" : "الرئيسي";
+                normalized = RestrictedLocation(CheckPermittedArea()) ?? "الرئيسي";
             }
             using (SqlConnection connection = new SqlConnection(_connectionString))
             {
@@ -858,7 +885,7 @@ END";
             DateTime currentDateOnly = DateTime.Now.Date;
             ViewBag.IsoDate = currentDateOnly.ToString("yyyy-MM-dd");
 
-            string defaultArea = (CheckPermittedArea() == "alex") ? "المعدية" : "الرئيسي";
+            string defaultArea = RestrictedLocation(CheckPermittedArea()) ?? "الرئيسي";
             string iso = (isoNumber ?? string.Empty).Trim();
             string vendorName = null;
             string isoArea = null;
@@ -944,14 +971,15 @@ ORDER BY
             string vendorName, string sendToRequesterDate, string sendToVendorDate, string area, string createType)
         {            
             string permittedArea = CheckPermittedArea();
-            if (permittedArea == "alex")
+            string restrictedLocation = RestrictedLocation(permittedArea);
+            if (restrictedLocation != null)
             {
-                area = "المعدية";
+                area = restrictedLocation;
             }
             string selectedArea = NormalizeArea(area);
             if (selectedArea != "الرئيسي" && selectedArea != "المعدية")
             {
-                selectedArea = permittedArea == "alex" ? "المعدية" : "الرئيسي";
+                selectedArea = restrictedLocation ?? "الرئيسي";
             }
             area = selectedArea;
             if (string.IsNullOrWhiteSpace(userName))
@@ -1015,9 +1043,9 @@ ORDER BY
                 string isoArea = IsoAreaFromNumber(isoNumber);
                 if (isoArea != null)
                 {
-                    if (permittedArea == "alex" && isoArea != "المعدية")
+                    if (restrictedLocation != null && isoArea != restrictedLocation)
                     {
-                        ViewBag.ErrorMessage = "ليس لديك صلاحية لادخال البيانات على المنطقة الرئيسية";
+                        ViewBag.ErrorMessage = "ليس لديك صلاحية لادخال البيانات على هذه المنطقة";
                         return View("Failed");
                     }
                     area = isoArea;
@@ -1226,7 +1254,7 @@ ORDER BY
                 return View("Failed");
             }
             string permittedArea = CheckPermittedArea();
-            string area = (permittedArea == "alex") ? "المعدية" : "الرئيسي";
+            string area = RestrictedLocation(permittedArea) ?? "الرئيسي";
             ViewBag.PermittedArea = permittedArea;
             ViewBag.Employees = EmployeeDirectory.EmployeesForArea(permittedArea);
             DateTime currentDateOnly = DateTime.Now.Date;
@@ -1253,11 +1281,13 @@ ORDER BY
                     connection.Open();
                     EnsureCairoExchangeColumns(connection);
                     EnsureExchangeNumberFormat(connection);
-                    bool isAlex = CheckPermittedArea() == "alex";
+                    string exchangeUserArea = CheckPermittedArea();
+                    bool isAlex = exchangeUserArea == "alex";
+                    string restrictedLocation = RestrictedLocation(exchangeUserArea);
                     if (string.IsNullOrWhiteSpace(exchangeNumber))
                     {
                         // The exchange number follows the invoice's entry location.
-                        string exchangeNumberArea = isAlex ? "المعدية" : "الرئيسي";
+                        string exchangeNumberArea = restrictedLocation ?? "الرئيسي";
                         string firstInvoice = (invoiceNumbers ?? string.Empty)
                             .Split(',')
                             .Select(n => n.Trim())
@@ -1331,9 +1361,9 @@ ORDER BY
                                     //}                                                                    
                                 }
                                 string invoiceArea = firstRow["Area"]?.ToString();
-                                if (CheckPermittedArea() == "alex" && invoiceArea != "المعدية")
+                                if (restrictedLocation != null && invoiceArea != restrictedLocation)
                                 {
-                                    ViewBag.ErrorMessage = "ليس لديك صلاحية لادخال البيانات على المنطقة الرئيسية";
+                                    ViewBag.ErrorMessage = "ليس لديك صلاحية لادخال البيانات على هذه المنطقة";
                                     return View("Failed");
                                 }
                             }
@@ -1455,9 +1485,10 @@ ORDER BY
                                     return View("Failed");
                                 }
                                 string invoiceArea = firstRow["Area"]?.ToString();
-                                if (CheckPermittedArea() == "alex" && invoiceArea != "المعدية")
+                                string restrictedFinalizeLocation = RestrictedLocation(permittedArea);
+                                if (restrictedFinalizeLocation != null && invoiceArea != restrictedFinalizeLocation)
                                 {
-                                    ViewBag.ErrorMessage = "ليس لديك صلاحية لادخال البيانات على المنطقة الرئيسية";
+                                    ViewBag.ErrorMessage = "ليس لديك صلاحية لادخال البيانات على هذه المنطقة";
                                     return View("Failed");
                                 }
                             }
@@ -3556,7 +3587,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                         string numberArea = NormalizeArea(invoiceData.area);
                         if (numberArea != "الرئيسي" && numberArea != "المعدية")
                         {
-                            numberArea = (CheckPermittedArea() == "alex") ? "المعدية" : "الرئيسي";
+                            numberArea = RestrictedLocation(CheckPermittedArea()) ?? "الرئيسي";
                         }
                         invoiceData.exchangeNumber = GetNextExchangeNumber(connection, numberArea);
                     }
