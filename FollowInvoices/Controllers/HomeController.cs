@@ -2807,7 +2807,13 @@ ORDER BY
     IsoNumber AS 'رقم الايزو'
 FROM 
     InvoiceDetails 
-WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days" + ReportFilterSqlFor(location, year);
+WHERE 1 = 1";
+
+                if (days.HasValue)
+                {
+                    sqlQuery += " AND InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days";
+                }
+                sqlQuery += ReportFilterSqlFor(location, year);
 
                 // Filter by delivery of entries (تسليم القيود): empty or not.
                 if (deliveryStatus == "empty")
@@ -2826,7 +2832,10 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                     connection.Open();
                     using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
-                        command.Parameters.AddWithValue("@Days", days);
+                        if (days.HasValue)
+                        {
+                            command.Parameters.AddWithValue("@Days", days.Value);
+                        }
                         using (SqlDataAdapter adapter = new SqlDataAdapter(command))
                         {
                             DataTable dt = new DataTable();
@@ -2848,7 +2857,7 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
                                 }
                             }
 
-                            ViewBag.SqlQuery = sqlQuery.Replace("@Days", days.ToString());
+                            ViewBag.SqlQuery = days.HasValue ? sqlQuery.Replace("@Days", days.Value.ToString()) : sqlQuery;
                             ViewBag.DataTable = distinctDt;
                             return View("ViewResult");
                         }

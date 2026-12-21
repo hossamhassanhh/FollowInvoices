@@ -118,6 +118,16 @@
         initAll(document);
     });
 
+    // Clicking a field label must open the enhanced dropdown, not the hidden
+    // native listbox of the original select.
+    $(document).on('click', 'label[for]', function (event) {
+        var control = document.getElementById(this.getAttribute('for'));
+        if (control && $(control).hasClass('select2-hidden-accessible') && !control.disabled) {
+            event.preventDefault();
+            $(control).select2('open');
+        }
+    });
+
     // Keep dropdowns searchable when vendors/invoices/options are loaded dynamically.
     if (window.MutationObserver) {
         var observer = new MutationObserver(function (mutations) {
