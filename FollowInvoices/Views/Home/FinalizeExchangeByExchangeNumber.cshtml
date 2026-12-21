@@ -1,18 +1,63 @@
 @{ ViewData["Title"] = "انهاء الصرف برقم الصرف"; }
+@{
+    var areaOptions = (ViewBag.AreaOptions as List<string>) ?? new List<string> { "الرئيسي", "المعدية" };
+    var defaultArea = (ViewBag.DefaultArea as string) ?? "الرئيسي";
+    var areaLocked = ViewBag.AreaLocked == true;
+    var exchangeYears = (ViewBag.ExchangeYears as List<string>) ?? new List<string>();
+}
 <h2>انهاء الصرف</h2>
 <div class="form-container form-grid">
     <p class="required-legend"><span class="required-star">*</span> حقل مطلوب</p>
     <section class="form-section">
         <h3 class="form-section-title"><span class="section-num">1</span>رقم طلب الصرف</h3>
         <div class="form-grid-inner">
+            <div class="input-wrapper span-4">
+                <label for="exchange-number-part">رقم الصرف</label>
+                <input type="text" id="exchange-number-part" class="iso-field" dir="ltr" placeholder="مثال: 101" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+            </div>
+            <div class="input-wrapper span-4">
+                <label for="exchange-location">الموقع</label>
+                @if (areaLocked)
+                {
+                    <input type="text" id="exchange-location" value="@defaultArea" disabled />
+                    <input type="hidden" id="exchange-location-value" value="@defaultArea" />
+                }
+                else
+                {
+                    <select id="exchange-location">
+                        @foreach (var areaOption in areaOptions)
+                        {
+                            if (areaOption == defaultArea)
+                            {
+                                <option value="@areaOption" selected>@areaOption</option>
+                            }
+                            else
+                            {
+                                <option value="@areaOption">@areaOption</option>
+                            }
+                        }
+                    </select>
+                }
+            </div>
+            <div class="input-wrapper span-4">
+                <label for="exchange-year">السنة</label>
+                <select id="exchange-year">
+                    @foreach (var exchangeYear in exchangeYears)
+                    {
+                        <option value="@exchangeYear">@exchangeYear</option>
+                    }
+                </select>
+            </div>
+            <div class="button-container" style="grid-column: 1 / -1;">
+                <button class="btn" onclick="updateInvoiceData()">استعلام</button>
+            </div>
             <div class="input-wrapper span-6">
-                <label for="exchange-number-lookup">رقم الصرف</label>
-                <div class="div-container invoice-actions">
-                    <div class="dropdown">
-                        <input type="text" id="exchange-number-lookup" class="iso-field" dir="ltr" placeholder="مثال: 101/ca/26" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-                    </div>
-                    <button class="btn" onclick="updateInvoiceData()">استعلام</button>
-                </div>
+                <label for="vendor-name-display">اسم المورد</label>
+                <input type="text" id="vendor-name-display" disabled>
+            </div>
+            <div class="input-wrapper span-6">
+                <label for="invoice-numbers-display">رقم الفاتورة</label>
+                <input type="text" id="invoice-numbers-display" class="iso-field" dir="ltr" disabled>
             </div>
         </div>
     </section>
@@ -29,10 +74,6 @@
                         <option value="@employee">@employee</option>
                     }
                 </select>
-            </div>
-            <div class="input-wrapper span-4">
-                <label for="exchange-number">رقم الصرف</label>
-                <input type="text" id="exchange-number" class="iso-field" dir="ltr" disabled>
             </div>
             <div class="input-wrapper span-4">
                 <label for="exchange-case">اختر حالة الصرف</label>
@@ -114,10 +155,24 @@
         window.location.href = '@Url.Action("Index", "Home")';
     }
 
+    // The exchange number is composed from the entered number, the user's
+    // location and the selected year: "<number>/<ca|ax>/<yy>".
+    function composeExchangeNumber() {
+        const numberPart = (getElementValue('exchange-number-part') || '').trim();
+        if (!numberPart) return '';
+        if (numberPart.indexOf('/') !== -1) return numberPart; // full number typed
+        const hiddenLocation = document.getElementById('exchange-location-value');
+        const location = ((hiddenLocation ? hiddenLocation.value : getElementValue('exchange-location')) || '').trim();
+        const year = (getElementValue('exchange-year') || '').trim();
+        if (!location || !year) return '';
+        const code = location === 'المعدية' ? 'ax' : 'ca';
+        return numberPart + '/' + code + '/' + year;
+    }
+
     function updateInvoiceData() {
-        const exchangeNumber = (getElementValue('exchange-number-lookup') || '').trim();
+        const exchangeNumber = composeExchangeNumber();
         if (!exchangeNumber) {
-            alert('يرجى إدخال رقم الصرف');
+            alert('يرجى إدخال رقم الصرف واختيار الموقع والسنة');
             return;
         }
         $.ajax({
@@ -130,8 +185,8 @@
                     alert(response?.message || 'لم يتم العثور على طلب صرف بهذا الرقم');
                     return;
                 }
-                document.getElementById('exchange-number-lookup').value = details.exchangeNumber || exchangeNumber;
-                setElementValue('exchange-number', details.exchangeNumber);
+                setElementValue('vendor-name-display', details.vendorName);
+                setElementValue('invoice-numbers-display', details.invoiceNumbers);
                 setElementValue('employee-name', details.employeeName);
                 setElementValue('exchange-case', details.finalizeExchangeCase);
                 setElementValue('invoice-value', details.invoiceExchangeValue);

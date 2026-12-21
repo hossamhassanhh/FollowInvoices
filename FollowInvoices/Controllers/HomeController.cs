@@ -1476,7 +1476,8 @@ ORDER BY
             return View();
         }
 
-        // Same finalize screen, but the request is found by its exchange number.
+        // Same finalize screen, but the request is found by its exchange number
+        // (number + location + year).
         public IActionResult FinalizeExchangeByExchangeNumber()
         {
             if (!CheckPermission().Contains("Create"))
@@ -1487,7 +1488,43 @@ ORDER BY
             var permittedArea = CheckPermittedArea();
             ViewBag.Employees = EmployeeDirectory.EmployeesForArea(permittedArea);
             ViewBag.PermittedArea = permittedArea;
+            string restrictedLocation = RestrictedLocation(permittedArea);
+            ViewBag.AreaLocked = restrictedLocation != null;
+            ViewBag.DefaultArea = restrictedLocation ?? "الرئيسي";
+            ViewBag.AreaOptions = restrictedLocation != null
+                ? new List<string> { restrictedLocation }
+                : new List<string> { "الرئيسي", "المعدية" };
+            using (SqlConnection connection = new SqlConnection(_connectionString))
+            {
+                connection.Open();
+                ViewBag.ExchangeYears = GetExchangeYears(connection);
+            }
             return View();
+        }
+
+        // Years present in exchange numbers (2-digit), newest first, always
+        // including the current year.
+        private static List<string> GetExchangeYears(SqlConnection connection)
+        {
+            var years = new List<string>();
+            using (SqlCommand command = new SqlCommand(
+                "SELECT DISTINCT RIGHT(LTRIM(RTRIM(ExchangeNumber)), 2) AS YearPart " +
+                "FROM InvoiceDetails " +
+                "WHERE ExchangeNumber LIKE '%/[a-zA-Z][a-zA-Z]/[0-9][0-9]' " +
+                "ORDER BY YearPart DESC", connection))
+            using (SqlDataReader reader = command.ExecuteReader())
+            {
+                while (reader.Read())
+                {
+                    years.Add(reader["YearPart"].ToString());
+                }
+            }
+            string currentYear = IsoYearSuffix();
+            if (!years.Contains(currentYear))
+            {
+                years.Insert(0, currentYear);
+            }
+            return years;
         }
 
         [HttpGet]
