@@ -1,4 +1,4 @@
-using ClosedXML.Excel;
+﻿using ClosedXML.Excel;
 using Microsoft.Extensions.Options;
 using FollowInvoices.Models;
 using FollowInvoices.Utilities;
@@ -2780,13 +2780,15 @@ ORDER BY
             ViewBag.AlwaysShowColumns = "تسليم القيود|تاريخ تسليم القيد";
             try
             {
-                if (days != 21 && days != 30 && days != 45)
+                // No age selected defaults to 1 day.
+                int effectiveDays = days ?? 1;
+                if (effectiveDays != 1 && effectiveDays != 21 && effectiveDays != 30 && effectiveDays != 45)
                 {
                     ViewBag.ErrorMessage = "يرجى اختيار مدة صحيحة";
                     return View("Failed");
                 }
 
-                ViewBag.Code = days.ToString();
+                ViewBag.Code = effectiveDays.ToString();
 
                 string sqlQuery = @"SELECT 
   UserName As 'اسم المستخدم', 
@@ -2809,10 +2811,7 @@ FROM
     InvoiceDetails 
 WHERE 1 = 1";
 
-                if (days.HasValue)
-                {
-                    sqlQuery += " AND InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days";
-                }
+                sqlQuery += " AND InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days";
                 sqlQuery += ReportFilterSqlFor(location, year);
 
                 // Filter by delivery of entries (تسليم القيود): empty or not.
@@ -2832,10 +2831,7 @@ WHERE 1 = 1";
                     connection.Open();
                     using (SqlCommand command = new SqlCommand(OrderReportByIsoNumber(sqlQuery), connection))
                     {
-                        if (days.HasValue)
-                        {
-                            command.Parameters.AddWithValue("@Days", days.Value);
-                        }
+                        command.Parameters.AddWithValue("@Days", effectiveDays);
                         using (SqlDataAdapter adapter = new SqlDataAdapter(command))
                         {
                             DataTable dt = new DataTable();
@@ -2857,7 +2853,7 @@ WHERE 1 = 1";
                                 }
                             }
 
-                            ViewBag.SqlQuery = days.HasValue ? sqlQuery.Replace("@Days", days.Value.ToString()) : sqlQuery;
+                            ViewBag.SqlQuery = sqlQuery.Replace("@Days", effectiveDays.ToString());
                             ViewBag.DataTable = distinctDt;
                             return View("ViewResult");
                         }
