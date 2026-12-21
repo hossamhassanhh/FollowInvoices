@@ -1464,6 +1464,32 @@ ORDER BY
             ViewBag.PermittedArea = permittedArea;
             return View();
         }
+
+        // Entry point: choose how to find the exchange request to finalize.
+        public IActionResult FinalizeExchangeChoice()
+        {
+            if (!CheckPermission().Contains("Create"))
+            {
+                ViewBag.ErrorMessage = "ليس لديك صلاحية لانهاء طلب صرف";
+                return View("Failed");
+            }
+            return View();
+        }
+
+        // Same finalize screen, but the request is found by its exchange number.
+        public IActionResult FinalizeExchangeByExchangeNumber()
+        {
+            if (!CheckPermission().Contains("Create"))
+            {
+                ViewBag.ErrorMessage = "ليس لديك صلاحية لانهاء طلب صرف";
+                return View("Failed");
+            }
+            var permittedArea = CheckPermittedArea();
+            ViewBag.Employees = EmployeeDirectory.EmployeesForArea(permittedArea);
+            ViewBag.PermittedArea = permittedArea;
+            return View();
+        }
+
         [HttpGet]
         public IActionResult ExecuteFinalizeExchange(string vendorName, string invoiceNumbers, string exchangeCase, string finalizeExchangeDate, string invoiceExchangeValue, string employeeName = "")
         {
@@ -3780,6 +3806,144 @@ WHERE InvoiceDate IS NOT NULL AND DATEDIFF(day, InvoiceDate, GETDATE()) > @Days"
             catch (Exception ex)
             {
                 return Json(new { success = false, message = "تعذر جلب بيانات الفاتورة.", error = ex.Message });
+            }
+        }
+
+        // Loads one exchange request (and its invoices) by exchange number for
+        // the FinalizeExchangeByExchangeNumber screen. A plain base number
+        // resolves to the newest matching request.
+        [HttpGet]
+        public JsonResult GetExchangeDataByExchangeNumber(string exchangeNumber)
+        {
+            string code = (exchangeNumber ?? string.Empty).Trim();
+            if (code.Length == 0)
+            {
+                return Json(new { success = false, message = "رقم الصرف مطلوب." });
+            }
+            try
+            {
+                using (SqlConnection connection = new SqlConnection(_connectionString))
+                {
+                    connection.Open();
+                    EnsureExchangeNumberFormat(connection);
+
+                    string match = code.Contains("/")
+                        ? "LTRIM(RTRIM(ExchangeNumber)) = @Code"
+                        : "(LTRIM(RTRIM(ExchangeNumber)) = @Code OR LTRIM(RTRIM(ExchangeNumber)) LIKE @Code + '/%')";
+                    string resolveQuery = @"
+SELECT TOP 1 LTRIM(RTRIM(ExchangeNumber)) AS ExchangeNumber
+FROM InvoiceDetails
+WHERE " + match + @"
+  AND ExchangeNumber IS NOT NULL
+  AND LTRIM(RTRIM(ExchangeNumber)) <> ''
+ORDER BY
+    CASE WHEN LTRIM(RTRIM(ExchangeNumber)) = @Code THEN 0 ELSE 1 END,
+    CASE WHEN ExchangeNumber LIKE '%/[a-zA-Z][a-zA-Z]/[0-9][0-9]' THEN RIGHT(LTRIM(RTRIM(ExchangeNumber)), 2) ELSE '00' END DESC,
+    TRY_CAST(LEFT(LTRIM(RTRIM(ExchangeNumber)), CHARINDEX('/', LTRIM(RTRIM(ExchangeNumber)) + '/') - 1) AS bigint) DESC";
+
+                    string resolvedNumber = null;
+                    using (SqlCommand command = new SqlCommand(resolveQuery, connection))
+                    {
+                        command.Parameters.AddWithValue("@Code", code);
+                        resolvedNumber = command.ExecuteScalar()?.ToString()?.Trim();
+                    }
+                    if (string.IsNullOrWhiteSpace(resolvedNumber))
+                    {
+                        return Json(new { success = false, message = "لم يتم العثور على طلب صرف بهذا الرقم." });
+                    }
+
+                    const string rowsQuery = @"
+SELECT InvoiceNumber, VendorName, EmployeeName, ExchangeCurrency, Currency1,
+       InvoiceExchangeValue, InvoiceValue1, FinalizeExchangeCase, FinalizeExchangeDate
+FROM InvoiceDetails
+WHERE LTRIM(RTRIM(ExchangeNumber)) = @ExchangeNumber";
+
+                    var invoiceNumbers = new List<string>();
+                    var vendors = new HashSet<string>();
+                    string employeeName = null;
+                    string currency = null;
+                    string finalizeCase = null;
+                    string finalizeDate = null;
+                    decimal exchangeValue = 0;
+
+                    using (SqlCommand command = new SqlCommand(rowsQuery, connection))
+                    {
+                        command.Parameters.AddWithValue("@ExchangeNumber", resolvedNumber);
+                        using (SqlDataReader reader = command.ExecuteReader())
+                        {
+                            while (reader.Read())
+                            {
+                                string invoiceNumber = reader["InvoiceNumber"]?.ToString()?.Trim();
+                                if (!string.IsNullOrEmpty(invoiceNumber))
+                                {
+                                    invoiceNumbers.Add(invoiceNumber);
+                                }
+                                string vendor = reader["VendorName"]?.ToString()?.Trim();
+                                if (!string.IsNullOrEmpty(vendor))
+                                {
+                                    vendors.Add(vendor);
+                                }
+                                if (string.IsNullOrWhiteSpace(employeeName) && reader["EmployeeName"] != DBNull.Value)
+                                {
+                                    employeeName = reader["EmployeeName"].ToString();
+                                }
+                                if (string.IsNullOrWhiteSpace(currency))
+                                {
+                                    string rowCurrency = reader["ExchangeCurrency"] is DBNull ? null : reader["ExchangeCurrency"].ToString();
+                                    if (string.IsNullOrWhiteSpace(rowCurrency) && reader["Currency1"] != DBNull.Value)
+                                    {
+                                        rowCurrency = reader["Currency1"].ToString();
+                                    }
+                                    currency = rowCurrency;
+                                }
+                                if (string.IsNullOrWhiteSpace(finalizeCase) && reader["FinalizeExchangeCase"] != DBNull.Value)
+                                {
+                                    finalizeCase = reader["FinalizeExchangeCase"].ToString()?.Trim();
+                                }
+                                if (string.IsNullOrWhiteSpace(finalizeDate) && reader["FinalizeExchangeDate"] != DBNull.Value)
+                                {
+                                    finalizeDate = Convert.ToDateTime(reader["FinalizeExchangeDate"]).ToString("yyyy-MM-dd");
+                                }
+                                decimal rowValue = 0;
+                                if (reader["InvoiceExchangeValue"] != DBNull.Value)
+                                {
+                                    decimal.TryParse(reader["InvoiceExchangeValue"].ToString(), out rowValue);
+                                }
+                                else if (reader["InvoiceValue1"] != DBNull.Value)
+                                {
+                                    decimal.TryParse(reader["InvoiceValue1"].ToString(), out rowValue);
+                                }
+                                exchangeValue += rowValue;
+                            }
+                        }
+                    }
+
+                    if (invoiceNumbers.Count == 0)
+                    {
+                        return Json(new { success = false, message = "لا توجد فواتير مرتبطة بهذا الرقم." });
+                    }
+                    if (vendors.Count > 1)
+                    {
+                        return Json(new { success = false, message = "رقم الصرف مرتبط بأكثر من مورد. يرجى إنهاء الصرف من شاشة المورد." });
+                    }
+
+                    var details = new
+                    {
+                        exchangeNumber = resolvedNumber,
+                        vendorName = vendors.FirstOrDefault(),
+                        invoiceNumbers = string.Join(",", invoiceNumbers.Distinct()),
+                        employeeName = employeeName ?? string.Empty,
+                        exchangeCurrency = currency ?? string.Empty,
+                        invoiceExchangeValue = exchangeValue,
+                        finalizeExchangeCase = finalizeCase ?? string.Empty,
+                        finalizeExchangeDate = finalizeDate ?? string.Empty
+                    };
+                    return Json(new { success = true, details = details });
+                }
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = "تعذر جلب بيانات طلب الصرف: " + DescribeError(ex) });
             }
         }
         [HttpGet]

@@ -1,0 +1,172 @@
+@{ ViewData["Title"] = "انهاء الصرف برقم الصرف"; }
+<h2>انهاء الصرف</h2>
+<div class="form-container form-grid">
+    <p class="required-legend"><span class="required-star">*</span> حقل مطلوب</p>
+    <section class="form-section">
+        <h3 class="form-section-title"><span class="section-num">1</span>رقم طلب الصرف</h3>
+        <div class="form-grid-inner">
+            <div class="input-wrapper span-6">
+                <label for="exchange-number-lookup">رقم الصرف</label>
+                <div class="div-container invoice-actions">
+                    <div class="dropdown">
+                        <input type="text" id="exchange-number-lookup" class="iso-field" dir="ltr" placeholder="مثال: 101/ca/26" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+                    </div>
+                    <button class="btn" onclick="updateInvoiceData()">استعلام</button>
+                </div>
+            </div>
+        </div>
+    </section>
+    <section class="form-section">
+        <h3 class="form-section-title"><span class="section-num">2</span>بيانات إنهاء الصرف</h3>
+        <div class="form-grid-inner">
+            <div class="input-wrapper span-4">
+                <label for="employee-name">يرجي ادخال اسم الموظف</label>
+                <select id="employee-name" required>
+                    @{ var employees = (ViewBag.Employees ?? FollowInvoices.Models.EmployeeDirectory.CairoEmployees); }
+                    <option value="" selected></option>
+                    @foreach (var employee in employees)
+                    {
+                        <option value="@employee">@employee</option>
+                    }
+                </select>
+            </div>
+            <div class="input-wrapper span-4">
+                <label for="exchange-number">رقم الصرف</label>
+                <input type="text" id="exchange-number" class="iso-field" dir="ltr" disabled>
+            </div>
+            <div class="input-wrapper span-4">
+                <label for="exchange-case">اختر حالة الصرف</label>
+                <div class="div-container">
+                    <select id="exchange-case" required>
+                        <option value="" selected></option>
+                        @{ var permittedArea = (ViewBag.PermittedArea as string ?? "all").ToLower(); }
+                        @if (permittedArea == "alex")
+                        {
+                            <option value="المراجعة">المراجعة</option>
+                        }
+                        else
+                        {
+                            <option value="تسويات">تسويات</option>
+                            <option value="المصرفية">المصرفية</option>
+                            <option value="الحسابات">الحسابات</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="input-wrapper span-4">
+                <label for="finalize-exchange-date">تاريخ انهاء الصرف</label>
+                <input type="date" id="finalize-exchange-date" required>
+            </div>
+            <div class="input-wrapper span-4">
+                <label for="invoice-value">المبلغ</label>
+                <input type="text" inputmode="decimal" min="0" id="invoice-value" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+            </div>
+            <div class="input-wrapper span-4">
+                <label for="currency">العملة</label>
+                <select id="currency">
+                    <option value="" selected></option>
+                    <option value="جنيه مصرى">جنيه مصرى</option>
+                    <option value="دولار امريكي">دولار امريكي</option>
+                    <option value="يورو">يورو</option>
+                    <option value="جنيه استرليني">جنيه استرليني</option>
+                    <option value="ریال سعودی">ریال سعودی</option>
+                    <option value="کرونه نرویجی">کرونه نرویجی</option>
+                    <option value="ین يابانی">ین يابانی</option>
+                    <option value="درهم اماراتي">درهم اماراتي</option>
+                </select>
+            </div>
+        </div>
+    </section>
+    <div class="button-container">
+        <button class="custom-btn" onclick="RedirectToFinalizeExchangeAction()">تنفيذ</button>
+        <button class="custom-btn" onclick="GoToHomePage()">الرجوع إلي القائمة الرئيسية</button>
+    </div>
+</div>
+
+<input type="hidden" id="finalize-vendor-name" />
+<input type="hidden" id="finalize-invoice-numbers" />
+
+<script src="/js/jquery-3.7.1.min.js"></script>
+<script type="text/javascript">
+    function getElementValue(elementId) {
+        const element = document.getElementById(elementId);
+        if (!element) return null;
+        if (element.tagName === 'SELECT') return element.options[element.selectedIndex]?.value || '';
+        if (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA') return element.value;
+        return null;
+    }
+
+    function setElementValue(elementId, value) {
+        const element = document.getElementById(elementId);
+        if (!element) return;
+        const textValue = (value ?? '').toString().trim();
+        if (element.tagName === 'SELECT') {
+            for (let option of element.options) {
+                if (option.value === textValue) { option.selected = true; break; }
+            }
+            $(element).trigger('change');
+        } else if (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA') {
+            element.value = textValue;
+        }
+    }
+
+    function GoToHomePage() {
+        window.location.href = '@Url.Action("Index", "Home")';
+    }
+
+    function updateInvoiceData() {
+        const exchangeNumber = (getElementValue('exchange-number-lookup') || '').trim();
+        if (!exchangeNumber) {
+            alert('يرجى إدخال رقم الصرف');
+            return;
+        }
+        $.ajax({
+            url: '/Home/GetExchangeDataByExchangeNumber',
+            type: 'GET',
+            data: { exchangeNumber: exchangeNumber },
+            success: function (response) {
+                const details = response?.details;
+                if (!response?.success || !details) {
+                    alert(response?.message || 'لم يتم العثور على طلب صرف بهذا الرقم');
+                    return;
+                }
+                document.getElementById('exchange-number-lookup').value = details.exchangeNumber || exchangeNumber;
+                setElementValue('exchange-number', details.exchangeNumber);
+                setElementValue('employee-name', details.employeeName);
+                setElementValue('exchange-case', details.finalizeExchangeCase);
+                setElementValue('invoice-value', details.invoiceExchangeValue);
+                setElementValue('currency', details.exchangeCurrency);
+                setElementValue('finalize-exchange-date', details.finalizeExchangeDate);
+                document.getElementById('finalize-vendor-name').value = details.vendorName || '';
+                document.getElementById('finalize-invoice-numbers').value = details.invoiceNumbers || '';
+            },
+            error: function () {
+                alert('حدث خطأ أثناء الاستعلام عن طلب الصرف. يرجى المحاولة مرة أخرى.');
+            }
+        });
+    }
+
+    function RedirectToFinalizeExchangeAction() {
+        const vendorName = (document.getElementById('finalize-vendor-name').value || '').trim();
+        const invoiceNumbers = (document.getElementById('finalize-invoice-numbers').value || '').trim();
+        let exchangeCase = getElementValue('exchange-case');
+        let finalizeExchangeDate = getElementValue('finalize-exchange-date');
+        const invoiceExchangeValue = getElementValue('invoice-value');
+        const employeeName = (getElementValue('employee-name') || '').trim();
+
+        if (!vendorName || !invoiceNumbers) { alert('يرجى الاستعلام عن رقم الصرف أولاً'); return; }
+        if (!employeeName) { alert('يرجى اختيار اسم الموظف'); return; }
+        exchangeCase = (exchangeCase || '').trim();
+        if (!exchangeCase) { alert('يرجى اختيار حالة الصرف'); return; }
+        finalizeExchangeDate = (finalizeExchangeDate || '').trim();
+        if (!finalizeExchangeDate) { alert('يرجى إدخال تاريخ انهاء الصرف'); return; }
+
+        window.location.href = '@Url.Action("ExecuteFinalizeExchange", "Home")' +
+            '?vendorName=' + encodeURIComponent(vendorName) +
+            '&invoiceNumbers=' + encodeURIComponent(invoiceNumbers) +
+            '&exchangeCase=' + encodeURIComponent(exchangeCase) +
+            '&finalizeExchangeDate=' + encodeURIComponent(finalizeExchangeDate) +
+            '&employeeName=' + encodeURIComponent(employeeName) +
+            '&invoiceExchangeValue=' + encodeURIComponent(invoiceExchangeValue);
+    }
+</script>

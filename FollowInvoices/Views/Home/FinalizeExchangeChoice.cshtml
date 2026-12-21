@@ -1,0 +1,21 @@
+@{ ViewData["Title"] = "انهاء الصرف"; }
+<h2>انهاء الصرف</h2>
+<div class="form-container">
+    <p class="required-legend">اختر طريقة البحث عن طلب الصرف المطلوب إنهاؤه</p>
+    <div class="button-container">
+        <button class="custom-btn" onclick="chooseMethod('vendor')">البحث باسم المورد</button>
+        <button class="custom-btn" onclick="chooseMethod('exchange')">البحث برقم الصرف</button>
+        <button class="custom-btn" onclick="goHome()">الرجوع إلي القائمة الرئيسية</button>
+    </div>
+</div>
+
+<script type="text/javascript">
+    function chooseMethod(method) {
+        window.location.href = method === 'exchange'
+            ? '@Url.Action("FinalizeExchangeByExchangeNumber", "Home")'
+            : '@Url.Action("FinalizeExchange", "Home")';
+    }
+    function goHome() {
+        window.location.href = '@Url.Action("Index", "Home")';
+    }
+</script>
