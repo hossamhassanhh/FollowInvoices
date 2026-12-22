@@ -2824,6 +2824,16 @@ WHERE 1 = 1";
                     sqlQuery += " AND FinalizeExchangeCase IS NOT NULL AND RTRIM(FinalizeExchangeCase) <> ''";
                 }
 
+                // Filter by return to the requesting department.
+                if (backToRequester == "yes")
+                {
+                    sqlQuery += " AND LTRIM(RTRIM(BackToRequester)) = N'نعم'";
+                }
+                else if (backToRequester == "no")
+                {
+                    sqlQuery += " AND (BackToRequester IS NULL OR LTRIM(RTRIM(BackToRequester)) <> N'نعم')";
+                }
+
                 sqlQuery += " ORDER BY InvoiceDate ASC";
 
                 using (SqlConnection connection = new SqlConnection(_connectionString))
