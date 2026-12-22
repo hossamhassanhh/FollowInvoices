@@ -189,6 +189,13 @@
             background: #fff;
         }
 
+        .result-count {
+            text-align: right;
+            font-weight: 700;
+            color: var(--excel-text);
+            padding: 4px 10px 10px;
+        }
+
     }
 
     .print-title { color: #1f4e79; }
@@ -434,6 +441,7 @@
                     <h2>@ViewBag.FilterDate</h2>
                 }
             </div>
+            <div class="result-count" id="resultCount">عدد النتائج: @dataTable.Rows.Count</div>
             <table id="dataTable">
                 <thead>
                     <tr class="excel-colnames">
@@ -673,8 +681,25 @@
                     if (tr.style.display !== next) tr.style.display = next;
                 }
                 if (iRow < rows.length) setTimeout(step, 0);
+                else updateResultCount();
             }
             step();
+        }
+
+        // Shows the number of result rows, and how many remain after the
+        // Excel-style column filters are applied.
+        function updateResultCount() {
+            var countEl = document.getElementById('resultCount');
+            var table = document.getElementById('dataTable');
+            if (!countEl || !table || !table.tBodies || !table.tBodies[0]) return;
+            var rows = table.tBodies[0].rows;
+            var visible = 0;
+            for (var i = 0; i < rows.length; i++) {
+                if (rows[i].style.display !== 'none') visible++;
+            }
+            countEl.textContent = visible === rows.length
+                ? 'عدد النتائج: ' + rows.length
+                : 'عدد النتائج: ' + visible + ' من ' + rows.length;
         }
 
         // Reorder report rows by any column (asc/desc via header arrows).
